@@ -15,6 +15,14 @@ export function openStore(path: string) {
     CREATE TABLE IF NOT EXISTS sessions (
       hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS devices (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+      name TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS pairings (
+      hash TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, device_id TEXT NOT NULL,
+      name TEXT NOT NULL, expires INTEGER NOT NULL
+    );
   `);
   return db;
 }
