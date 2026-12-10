@@ -53,6 +53,11 @@ test('relay isolates owners, routes input results, and removes revoked sources',
     assert.equal(forwarded.sourceId, source.id);
     agent.send({ type: 'result', requestId: forwarded.requestId, ok: true });
     assert.equal((await client.next('result')).requestId, 'mobile-1');
+    client.send({ type: 'key', requestId: 'choice-1', key: 'Down' });
+    const key = await agent.next('key');
+    assert.equal(key.key, 'Down');
+    agent.send({ type: 'result', requestId: key.requestId, ok: true });
+    assert.equal((await client.next('result')).requestId, 'choice-1');
     stranger.send({ type: 'subscribe', deviceId: device.id, sourceId: source.id });
     assert.equal((await once(stranger.socket, 'close'))[0], 1008);
     const closed = once(agent.socket, 'close');

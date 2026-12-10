@@ -78,7 +78,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
         text: agent.screens.get(message.sourceId) ?? '' });
       return;
     }
-    if (message.type === 'input') {
+    if (message.type === 'input' || message.type === 'key') {
       const agent = agentFor(connection);
       if (!agent?.sources.some(source => source.id === connection.subscription?.sourceId && source.interactive)) {
         throw new Error();
