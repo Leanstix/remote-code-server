@@ -10,7 +10,7 @@ export function registerRelay(app: FastifyInstance, db: Store) {
   const connections = new Set<Connection>();
   const sources = createSources(connections, db);
   app.register(async scope => {
-    await scope.register(websocket, { options: { maxPayload: 100_000 } });
+    await scope.register(websocket, { options: { maxPayload: 1_100_000 } });
     scope.get('/v1/connect', { websocket: true }, socket => {
       let connection: Connection | undefined;
       let alive = true;

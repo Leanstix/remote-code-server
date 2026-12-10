@@ -47,15 +47,22 @@ export function createSources(connections: Set<Connection>, db: Store) {
         for (const id of connection.screens.keys()) {
           if (!message.sources.some(source => source.id === id)) connection.screens.delete(id);
         }
+        for (const id of connection.frames.keys()) {
+          if (!message.sources.some(source => source.id === id && source.kind === 'window')) connection.frames.delete(id);
+        }
         publish();
         return;
       }
-      if (message.type === 'screen') {
-        if (!connection.sources.some(source => source.id === message.sourceId)) throw new Error();
-        connection.screens.set(message.sourceId, message.text);
+      if (message.type === 'screen' || message.type === 'frame') {
+        const kind = message.type === 'frame' ? 'window' : 'terminal';
+        if (!connection.sources.some(source => source.id === message.sourceId && source.kind === kind)) throw new Error();
+        if (message.type === 'frame') connection.frames.set(message.sourceId, message);
+        else connection.screens.set(message.sourceId, message.text);
         for (const client of active()) {
           if (client.userId === connection.userId && client.subscription?.deviceId === connection.deviceId
-            && client.subscription?.sourceId === message.sourceId) send(client.socket, message);
+            && client.subscription?.sourceId === message.sourceId && client.socket.bufferedAmount < 256_000) {
+            send(client.socket, message);
+          }
         }
         return;
       }
@@ -74,13 +81,18 @@ export function createSources(connections: Set<Connection>, db: Store) {
       const agent = agentFor(connection);
       if (!agent?.sources.some(source => source.id === message.sourceId)) throw new Error();
       send(connection.socket, { type: 'subscribed', ...connection.subscription });
-      send(connection.socket, { type: 'screen', sourceId: message.sourceId,
+      const frame = agent.frames.get(message.sourceId);
+      if (frame) send(connection.socket, frame);
+      else send(connection.socket, { type: 'screen', sourceId: message.sourceId,
         text: agent.screens.get(message.sourceId) ?? '' });
       return;
     }
-    if (message.type === 'input' || message.type === 'key') {
+    if (message.type === 'input' || message.type === 'key' || message.type === 'pointer') {
       const agent = agentFor(connection);
       if (!agent?.sources.some(source => source.id === connection.subscription?.sourceId && source.interactive)) {
+        throw new Error();
+      }
+      if (message.type === 'pointer' && !agent.sources.some(source => source.id === connection.subscription?.sourceId && source.kind === 'window')) {
         throw new Error();
       }
       if ([...pending.values()].filter(request => request.client === connection).length >= 16) throw new Error();
