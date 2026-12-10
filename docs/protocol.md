@@ -13,3 +13,5 @@ Clients receive `sources` messages containing their online workstations and sour
 Clients send `{ "type": "input", "requestId": "unique-id", "text": "...", "enter": true }`. The relay forwards input only to the subscribed source when it is interactive. Agents return `{ "type": "result", "requestId": "...", "ok": true }` or `ok: false` with an error. Acknowledgment confirms input delivery to the terminal. The coding assistant determines when to process it. Disconnected inputs are discarded. Clients must never automatically retry an input with an unknown outcome.
 
 Source removal or agent disconnection emits `source.closed` to subscribed clients and an updated source list. Device revocation closes the agent connection. Authorization is checked throughout each connection. The relay must never forward between different owners.
+
+Clients can send a `key` message with `requestId` and one of `Enter`, `Escape`, `Up`, `Down`, `Left`, `Right`, `Tab`, `Space`, or `C-c`. These follow the same subscription, interactive-access, and acknowledgment rules as text input.
