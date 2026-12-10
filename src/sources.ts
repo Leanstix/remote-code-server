@@ -1,0 +1,112 @@
+import { randomUUID } from 'node:crypto';
+import type { z } from 'zod';
+import type { messageSchema } from './protocol.js';
+import { authorized, send, type Connection } from './connections.js';
+import type { Store } from './store.js';
+
+type Message = z.infer<typeof messageSchema>;
+
+export function createSources(connections: Set<Connection>, db: Store) {
+  const pending = new Map<string, { agent: Connection; client: Connection; requestId: string;
+    timer: ReturnType<typeof setTimeout> }>();
+  const active = () => [...connections].filter(item => item.socket.readyState === 1 && authorized(db, item));
+  const agentFor = (client: Connection) => active().find(item => item.role === 'agent'
+    && item.userId === client.userId && item.deviceId === client.subscription?.deviceId);
+
+  function publish() {
+    const online = active();
+    for (const client of online.filter(item => item.role === 'client')) {
+      const sources = online.filter(item => item.role === 'agent' && item.userId === client.userId)
+        .flatMap(agent => agent.sources.map(source => ({ ...source, deviceId: agent.deviceId, deviceName: agent.name })));
+      send(client.socket, { type: 'sources', sources });
+      if (client.subscription && !sources.some(source => source.deviceId === client.subscription?.deviceId
+        && source.id === client.subscription?.sourceId)) {
+        client.subscription = undefined;
+        send(client.socket, { type: 'source.closed' });
+      }
+    }
+  }
+
+  function forget(connection: Connection) {
+    for (const [id, request] of pending) {
+      if (request.client === connection || request.agent === connection) {
+        clearTimeout(request.timer);
+        pending.delete(id);
+        send(request.client.socket, { type: 'result', requestId: request.requestId,
+          ok: false, error: 'Connection lost. Delivery is unknown. Check the shared source before sending again.' });
+      }
+    }
+    publish();
+  }
+
+  function handle(connection: Connection, message: Message) {
+    if (connection.role === 'agent') {
+      if (message.type === 'sources') {
+        if (new Set(message.sources.map(source => source.id)).size !== message.sources.length) throw new Error();
+        connection.sources = message.sources;
+        for (const id of connection.screens.keys()) {
+          if (!message.sources.some(source => source.id === id && source.kind === 'terminal')) connection.screens.delete(id);
+        }
+        for (const id of connection.frames.keys()) {
+          if (!message.sources.some(source => source.id === id && source.kind === 'window')) connection.frames.delete(id);
+        }
+        publish();
+        return;
+      }
+      if (message.type === 'screen' || message.type === 'frame') {
+        const kind = message.type === 'frame' ? 'window' : 'terminal';
+        if (!connection.sources.some(source => source.id === message.sourceId && source.kind === kind)) throw new Error();
+        if (message.type === 'frame') connection.frames.set(message.sourceId, message);
+        else connection.screens.set(message.sourceId, message.text);
+        for (const client of active()) {
+          if (client.userId === connection.userId && client.subscription?.deviceId === connection.deviceId
+            && client.subscription?.sourceId === message.sourceId && client.socket.bufferedAmount < 256_000) {
+            send(client.socket, message);
+          }
+        }
+        return;
+      }
+      if (message.type === 'result') {
+        const request = pending.get(message.requestId);
+        if (request?.agent !== connection) return;
+        clearTimeout(request.timer);
+        pending.delete(message.requestId);
+        if (authorized(db, request.client)) send(request.client.socket, { ...message, requestId: request.requestId });
+        return;
+      }
+      throw new Error();
+    }
+    if (message.type === 'subscribe') {
+      connection.subscription = { deviceId: message.deviceId, sourceId: message.sourceId };
+      const agent = agentFor(connection);
+      if (!agent?.sources.some(source => source.id === message.sourceId)) throw new Error();
+      send(connection.socket, { type: 'subscribed', ...connection.subscription });
+      const frame = agent.frames.get(message.sourceId);
+      if (frame) send(connection.socket, frame);
+      else send(connection.socket, { type: 'screen', sourceId: message.sourceId,
+        text: agent.screens.get(message.sourceId) ?? '' });
+      return;
+    }
+    if (message.type === 'input' || message.type === 'key' || message.type === 'pointer') {
+      const agent = agentFor(connection);
+      if (!agent?.sources.some(source => source.id === connection.subscription?.sourceId && source.interactive)) {
+        throw new Error();
+      }
+      if (message.type === 'pointer' && !agent.sources.some(source => source.id === connection.subscription?.sourceId && source.kind === 'window')) {
+        throw new Error();
+      }
+      if ([...pending.values()].filter(request => request.client === connection).length >= 16) throw new Error();
+      const id = randomUUID();
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        send(connection.socket, { type: 'result', requestId: message.requestId, ok: false,
+          error: 'Delivery is unknown. Check the shared source before sending again.' });
+      }, 30_000);
+      pending.set(id, { agent, client: connection, requestId: message.requestId, timer });
+      send(agent.socket, { ...message, requestId: id, sourceId: connection.subscription!.sourceId });
+      return;
+    }
+    throw new Error();
+  }
+  return { handle, publish, forget };
+}
