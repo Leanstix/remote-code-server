@@ -72,6 +72,17 @@ test('relay isolates owners, routes input results, and removes revoked sources',
     assert.equal(pointer.x, 0.25);
     agent.send({ type: 'result', requestId: pointer.requestId, ok: true });
     assert.equal((await client.next('result')).requestId, 'tap-1');
+    for (const message of [
+      { type: 'scroll', requestId: 'scroll-1', frameId: 1, x: 0.5, y: 0.5, deltaY: 3 },
+      { type: 'drag', requestId: 'drag-1', frameId: 1, points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+      { type: 'key', requestId: 'shortcut-1', key: 'A', modifiers: ['Primary'] },
+    ]) {
+      client.send(message);
+      const routed = await agent.next(message.type);
+      assert.equal(routed.sourceId, window.id);
+      agent.send({ type: 'result', requestId: routed.requestId, ok: true });
+      assert.equal((await client.next('result')).requestId, message.requestId);
+    }
     client.send({ type: 'subscribe', deviceId: device.id, sourceId: window.id });
     await client.next('subscribed');
     assert.deepEqual(await client.next('frame'), frame);
