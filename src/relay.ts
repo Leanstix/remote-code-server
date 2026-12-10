@@ -4,14 +4,18 @@ import { messageSchema } from './protocol.js';
 import { authenticate, authorized, send, type Connection } from './connections.js';
 import { userFor } from './auth.js';
 import type { Store } from './store.js';
+import { createSources } from './sources.js';
 
 export function registerRelay(app: FastifyInstance, db: Store) {
   const connections = new Set<Connection>();
+  const sources = createSources(connections, db);
   app.register(async scope => {
     await scope.register(websocket, { options: { maxPayload: 100_000 } });
     scope.get('/v1/connect', { websocket: true }, socket => {
       let connection: Connection | undefined;
       let alive = true;
+      let windowStart = Date.now();
+      let frames = 0;
       const timeout = setTimeout(() => socket.close(1008, 'Authentication required'), 5000);
       const heartbeat = setInterval(() => {
         if (!alive || (connection && !authorized(db, connection))) {
@@ -24,6 +28,8 @@ export function registerRelay(app: FastifyInstance, db: Store) {
       socket.on('pong', () => { alive = true; });
       socket.on('message', raw => {
         try {
+          if (Date.now() - windowStart > 10_000) { frames = 0; windowStart = Date.now(); }
+          if (++frames > 100) throw new Error('Too many messages');
           const message = messageSchema.parse(JSON.parse(raw.toString()));
           if (!connection) {
             if (message.type !== 'auth') throw new Error('Authenticate first');
@@ -36,17 +42,21 @@ export function registerRelay(app: FastifyInstance, db: Store) {
             connections.add(connection);
             clearTimeout(timeout);
             send(socket, { type: 'ready', protocolVersion: 1 });
+            sources.publish();
             return;
           }
           if (!authorized(db, connection)) throw new Error('Access revoked');
-          throw new Error('Unsupported message');
+          sources.handle(connection, message);
         } catch { socket.close(1008, 'Invalid message or authorization'); }
       });
       socket.on('error', () => socket.terminate());
       socket.on('close', () => {
         clearTimeout(timeout);
         clearInterval(heartbeat);
-        if (connection) connections.delete(connection);
+        if (connection) {
+          connections.delete(connection);
+          sources.forget(connection);
+        }
       });
     });
     scope.addHook('preClose', async () => {
