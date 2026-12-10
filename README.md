@@ -8,7 +8,7 @@ Authentication, device pairing and revocation, per-source authorization, connect
 
 ## Status
 
-Working development backend with persistent SQLite accounts, revocable sessions, browser-approved pairing, workstation revocation, and an authenticated WebSocket relay. The relay isolates account owners and forwards explicitly shared sources, text screens, navigation keys, and acknowledged input.
+Working development backend with persistent SQLite accounts, revocable sessions, browser-approved pairing, workstation revocation, and an authenticated WebSocket relay. The relay isolates account owners and forwards explicitly shared sources, text screens, bounded JPEG window images, scaled pointer actions, navigation keys, and acknowledged input.
 
 ## Run locally
 
@@ -32,9 +32,9 @@ The default address is `http://127.0.0.1:3001`. Data is stored in `data/remote-c
 
 Run the web client on port 5173. Its development proxy forwards `/v1` HTTP and WebSocket requests here. For remote access, place the API behind HTTPS with WebSocket upgrades enabled. The agent initiates its connection to this API.
 
-The relay processes terminal content in plaintext in server memory. TLS protects transport when HTTPS/WSS is configured. The latest screen is kept in memory for each live source. Durable transcript history and end-to-end encryption are pending.
+The relay processes terminal content in plaintext in server memory. TLS protects transport when HTTPS/WSS is configured. The latest terminal screen or window image is kept in memory for each live source. Window images are forwarded only to an authorized client subscribed to that source. View-only sources reject input. Durable transcript history and end-to-end encryption are pending.
 
-The current relay runs as one process. Multi-instance routing, password recovery, email verification, native window streaming, and dedicated assistant integrations remain planned. The workstation must stay awake and connected. See [the connection protocol](docs/protocol.md).
+The current relay runs as one process. Multi-instance routing, password recovery, email verification, Wayland capture integration, and dedicated assistant integrations remain planned. The workstation must stay awake and connected. See [the connection protocol](docs/protocol.md).
 
 ## Related repositories
 

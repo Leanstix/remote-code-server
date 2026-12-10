@@ -15,3 +15,11 @@ Clients send `{ "type": "input", "requestId": "unique-id", "text": "...", "enter
 Source removal or agent disconnection emits `source.closed` to subscribed clients and an updated source list. Device revocation closes the agent connection. Authorization is checked throughout each connection. The relay must never forward between different owners.
 
 Clients can send a `key` message with `requestId` and one of `Enter`, `Escape`, `Up`, `Down`, `Left`, `Right`, `Tab`, `Space`, or `C-c`. These follow the same subscription, interactive-access, and acknowledgment rules as text input.
+
+## Application window images
+
+An agent advertising `kind: "window"` sends a `frame` message with `sourceId`, integer `frameId`, `width`, `height`, and a JPEG `jpeg` field encoded as base64. The encoded image is limited to 1,000,000 characters and dimensions to 4096 pixels on each axis. Window frames and terminal text use separate caches. Subscription restores the latest available frame. Images are discarded when a source is removed. Slow clients skip frames to avoid a backlog.
+
+A client sends `pointer` with `requestId`, the displayed `frameId`, normalized `x` and `y` in the inclusive range 0 to 1, and `button` of `left` or `right`. These actions require an interactive window belonging to the client's account. The agent validates the image age and dimensions before mapping the point to the native window. Taps older than five seconds or referring to changed dimensions fail through a `result` acknowledgment. Clients should request a fresh view and let the user retry.
+
+The existing `input` and `key` messages also apply to interactive windows. A window text input can set `enter: false` to type without submission. An acknowledgment confirms delivery to the application input system. The application determines how to process that input.
