@@ -17,9 +17,13 @@ export function bearer(request: FastifyRequest) {
 }
 
 export function userFor(db: Store, request: FastifyRequest): User {
+  return sessionFor(db, bearer(request));
+}
+
+export function sessionFor(db: Store, token: string): User {
   const user = db.prepare(`SELECT users.id, users.email FROM sessions
     JOIN users ON users.id = sessions.user_id WHERE hash = ? AND expires > ?`)
-    .get(tokenHash(bearer(request)), Date.now()) as User | undefined;
+    .get(tokenHash(token), Date.now()) as User | undefined;
   if (!user) throw httpError(401, 'Sign in to continue');
   return user;
 }
