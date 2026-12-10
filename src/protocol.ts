@@ -29,7 +29,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('subscribe'), deviceId: id, sourceId: id }),
   z.object({ type: z.literal('input'), requestId: id, text: z.string().min(1).max(8_000), enter: z.boolean() }),
   z.object({ type: z.literal('key'), requestId: id,
-    key, modifiers: z.array(modifier).max(4).optional() }),
+    key, modifiers: z.array(modifier).max(5).optional() }),
   z.object({ type: z.literal('pointer'), requestId: id,
     frameId: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     x: z.number().min(0).max(1), y: z.number().min(0).max(1), button: z.enum(['left', 'right']) }),
