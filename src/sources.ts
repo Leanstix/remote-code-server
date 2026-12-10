@@ -33,7 +33,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
         clearTimeout(request.timer);
         pending.delete(id);
         send(request.client.socket, { type: 'result', requestId: request.requestId,
-          ok: false, error: 'Connection lost. Delivery is unknown. Check the terminal before sending again.' });
+          ok: false, error: 'Connection lost. Delivery is unknown. Check the shared source before sending again.' });
       }
     }
     publish();
@@ -100,7 +100,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
       const timer = setTimeout(() => {
         pending.delete(id);
         send(connection.socket, { type: 'result', requestId: message.requestId, ok: false,
-          error: 'Delivery is unknown. Check the terminal before sending again.' });
+          error: 'Delivery is unknown. Check the shared source before sending again.' });
       }, 30_000);
       pending.set(id, { agent, client: connection, requestId: message.requestId, timer });
       send(agent.socket, { ...message, requestId: id, sourceId: connection.subscription!.sourceId });
