@@ -4,7 +4,7 @@ Remote Code is a developer tool for monitoring and interacting with explicitly s
 
 ## Planned scope
 
-Authentication, device pairing and revocation, per-source authorization, connection coordination, and relay where needed. Self-hosting is a design goal; there is no server or installation guide yet. WebSockets and WebRTC are candidates, not commitments.
+Authentication, device pairing and revocation, source authorization, and a WebSocket relay for terminal output and selected application-window images. The service can run on a developer-owned host. Higher-frame-rate video transport remains planned.
 
 ## Status
 

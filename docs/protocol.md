@@ -6,7 +6,7 @@ To pair, the agent sends `{ "name": "Office" }` to `POST /v1/pairings`. The resp
 
 Connect to `/v1/connect` over WebSocket. Send `{ "type": "auth", "role": "agent" | "client", "token": "..." }` as the first frame. Use the device credential for agents and an account session for clients. Hosted deployments require HTTPS and WSS. Credentials stay out of URLs.
 
-Agents publish a complete list with `{ "type": "sources", "sources": [{ "id": "...", "name": "...", "kind": "terminal", "interactive": true }] }`. Advertise only sources explicitly selected on the workstation. A source can also have kind `window`. Window capture is a future adapter.
+Agents publish a complete list with `{ "type": "sources", "sources": [{ "id": "...", "name": "...", "kind": "terminal", "interactive": true }] }`. Advertise only sources explicitly selected on the workstation. A source can also have kind `window` and send the image messages documented below.
 
 Clients receive `sources` messages containing their online workstations and sources, then send `{ "type": "subscribe", "deviceId": "...", "sourceId": "..." }`. Agents send `{ "type": "screen", "sourceId": "...", "text": "..." }`. Terminal screens are current text snapshots. The relay keeps only the most recent snapshot in memory.
 
