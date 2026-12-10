@@ -75,6 +75,14 @@ test('relay isolates owners, routes input results, and removes revoked sources',
     client.send({ type: 'subscribe', deviceId: device.id, sourceId: window.id });
     await client.next('subscribed');
     assert.deepEqual(await client.next('frame'), frame);
+    agent.send({ type: 'sources', sources: [source, { ...window, interactive: false }] });
+    await client.next('sources', value => value.sources.some((item: any) => item.id === window.id && !item.interactive));
+    const viewer = await connect('client', alice.token);
+    viewer.send({ type: 'subscribe', deviceId: device.id, sourceId: window.id });
+    await viewer.next('subscribed');
+    await viewer.next('frame');
+    viewer.send({ type: 'pointer', requestId: 'rejected-tap', frameId: 1, x: 0.5, y: 0.5, button: 'left' });
+    assert.equal((await once(viewer.socket, 'close'))[0], 1008);
     stranger.send({ type: 'subscribe', deviceId: device.id, sourceId: source.id });
     assert.equal((await once(stranger.socket, 'close'))[0], 1008);
     const closed = once(agent.socket, 'close');

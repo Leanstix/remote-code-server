@@ -45,7 +45,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
         if (new Set(message.sources.map(source => source.id)).size !== message.sources.length) throw new Error();
         connection.sources = message.sources;
         for (const id of connection.screens.keys()) {
-          if (!message.sources.some(source => source.id === id)) connection.screens.delete(id);
+          if (!message.sources.some(source => source.id === id && source.kind === 'terminal')) connection.screens.delete(id);
         }
         for (const id of connection.frames.keys()) {
           if (!message.sources.some(source => source.id === id && source.kind === 'window')) connection.frames.delete(id);
