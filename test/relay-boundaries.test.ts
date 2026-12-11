@@ -83,3 +83,31 @@ test('WS-REVOKE a logged-out account loses access on its next live message',asyn
   assert.equal((await client.closed)[0],1008);
  }finally{await f.close();}
 });
+
+test('WS-PRIVATE logout immediately stops live media and acknowledgments while other account sessions continue',async()=>{
+ const f=await relayFixture();try{
+  const second=await f.post('auth/login',{email:f.account.user.email,password:'operational test password'});
+  const device=await f.device();const agent=await f.peer('agent',device.token);const client=await f.peer('client',f.account.token);const other=await f.peer('client',second.token);
+  agent.send({type:'sources',sources:[{id:'pane',name:'Terminal',kind:'terminal',interactive:true}]});
+  for(const peer of [client,other]){await peer.next('sources',m=>m.sources.length===1);peer.send({type:'subscribe',deviceId:device.id,sourceId:'pane'});await peer.next('subscribed');await peer.next('screen');}
+  client.send({type:'input',requestId:'pending',text:'answer',enter:true});const request=await agent.next('input');
+  await f.post('auth/logout',{},f.account.token);
+  agent.send({type:'screen',sourceId:'pane',text:'Must remain private'});agent.send({type:'result',requestId:request.requestId,ok:true});
+  assert.equal((await other.next('screen')).text,'Must remain private');
+  // A source-list message provides an ordered barrier through the same relay socket.
+  agent.send({type:'sources',sources:[{id:'pane',name:'Still connected',kind:'terminal',interactive:true}]});await other.next('sources',m=>m.sources[0]?.name==='Still connected');
+  assert.equal(client.messages.some(m=>m.type==='screen'||m.type==='result'),false);
+ }finally{await f.close();}
+});
+
+test('WS-REVOKE workstation revocation resolves pending delivery as unknown, withdraws sources, and rejects the old token',async()=>{
+ const f=await relayFixture();try{
+  const d=await f.device();const agent=await f.peer('agent',d.token);const client=await f.peer('client',f.account.token);
+  agent.send({type:'sources',sources:[{id:'window',name:'Editor',kind:'window',interactive:true}]});await client.next('sources',m=>m.sources.length===1);
+  client.send({type:'subscribe',deviceId:d.id,sourceId:'window'});await client.next('subscribed');
+  client.send({type:'key',requestId:'pending',key:'Enter'});await agent.next('key');
+  assert.equal((await f.app.inject({method:'DELETE',url:`/v1/devices/${d.id}`,headers:{authorization:`Bearer ${f.account.token}`}})).statusCode,204);
+  assert.equal((await agent.closed)[0],1008);assert.match((await client.next('result')).error,/unknown/);await client.next('source.closed');await client.next('sources',m=>m.sources.length===0);
+  const old=await f.peer();old.send({type:'auth',role:'agent',token:d.token});assert.equal((await old.closed)[0],1008);
+ }finally{await f.close();}
+});
