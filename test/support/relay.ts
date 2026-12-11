@@ -16,8 +16,8 @@ export async function relayFixture() {
   const pairing=await post('pairings',{name});const approved=await post('pairings/approve',{code:pairing.code},token);
   return {...approved.device,token:pairing.pairingToken};
  }
- async function peer(role?:'agent'|'client',token?:string) {
-  const socket=new WebSocket(url.replace('http:','ws:')+'/v1/connect');sockets.push(socket);
+ async function peer(role?:'agent'|'client',token?:string,options:{autoPong?:boolean}={}) {
+  const socket=new WebSocket(url.replace('http:','ws:')+'/v1/connect',options);sockets.push(socket);
   const messages:any[]=[];socket.on('message',raw=>messages.push(JSON.parse(String(raw))));
   const closed=once(socket,'close');
   await once(socket,'open');

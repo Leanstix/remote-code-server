@@ -111,3 +111,16 @@ test('WS-REVOKE workstation revocation resolves pending delivery as unknown, wit
   const old=await f.peer();old.send({type:'auth',role:'agent',token:d.token});assert.equal((await old.closed)[0],1008);
  }finally{await f.close();}
 });
+
+test('WS-DEADLINE silent unauthenticated sockets close after five seconds',async t=>{
+ const f=await relayFixture();t.mock.timers.enable({apis:['setTimeout','setInterval']});
+ try{const peer=await f.peer();t.mock.timers.tick(5000);assert.equal((await peer.closed)[0],1008);}finally{await f.close();}
+});
+test('WS-HEARTBEAT clients that stop answering pings are terminated without a replay',async t=>{
+ const f=await relayFixture();t.mock.timers.enable({apis:['setTimeout','setInterval']});
+ try{const peer=await f.peer('client',f.account.token,{autoPong:false});t.mock.timers.tick(15_000);assert.equal(peer.socket.readyState,1);t.mock.timers.tick(15_000);assert.equal((await peer.closed)[0],1006);}finally{await f.close();}
+});
+test('WS-DEADLINE successful authentication cancels the handshake timeout',async t=>{
+ const f=await relayFixture();t.mock.timers.enable({apis:['setTimeout','setInterval']});
+ try{const peer=await f.peer('client',f.account.token);t.mock.timers.tick(5000);assert.equal(peer.socket.readyState,1);assert.equal((await f.app.inject('/health')).statusCode,200);}finally{await f.close();}
+});
