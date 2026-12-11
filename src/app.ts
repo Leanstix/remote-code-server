@@ -9,13 +9,15 @@ import cors from '@fastify/cors';
 export function createApp(options: { databasePath?: string; allowedOrigins?: string[] } = {}) {
   const app = Fastify({ logger: false, bodyLimit: 32_768 });
   const db = openStore(options.databasePath ?? ':memory:');
-  app.register(rateLimit, { max: 60, timeWindow: '1 minute' });
-  app.register(cors, { origin: options.allowedOrigins ?? [], methods: ['GET', 'POST', 'DELETE'],
-    allowedHeaders: ['Authorization', 'Content-Type'] });
   app.addHook('onClose', async () => db.close());
-  registerAuth(app, db);
-  registerPairing(app, db);
-  registerRelay(app, db);
-  app.get('/health', async () => ({ status: 'ok', protocolVersion: 1 }));
+  app.register(async scope => {
+    await scope.register(rateLimit, { max: 60, timeWindow: '1 minute' });
+    await scope.register(cors, { origin: options.allowedOrigins ?? [], methods: ['GET', 'POST', 'DELETE'],
+      allowedHeaders: ['Authorization', 'Content-Type'] });
+    registerAuth(scope, db);
+    registerPairing(scope, db);
+    registerRelay(scope, db);
+    scope.get('/health', async () => ({ status: 'ok', protocolVersion: 1 }));
+  });
   return app;
 }
