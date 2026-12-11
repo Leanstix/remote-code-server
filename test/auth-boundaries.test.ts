@@ -9,6 +9,7 @@ import { openStore, tokenHash } from '../src/store.js';
 const password = 'operational test password';
 for (const [name, payload] of [
   ['missing fields', {}], ['null body', null], ['non-string email', {email:42,password}],
+  ['non-string password', {email:'valid@example.com',password:123}],
   ['invalid address', {email:'broken',password}], ['whitespace address', {email:'a b@example.com',password}],
   ['short password', {email:'a@example.com',password:'12345678901'}],
   ['oversized password', {email:'a@example.com',password:'x'.repeat(257)}],
@@ -70,7 +71,8 @@ test('AUTH-PERSIST credentials are hashed, expiry is enforced, and sessions surv
   } finally {await app.close();await rm(directory,{recursive:true,force:true});}
 });
 
-test('AUTH-ABUSE body size and request rate limits reject excess traffic', async () => {
+test('AUTH-ABUSE body size and request rate limits reject excess traffic', async t => {
+  t.mock.timers.enable({apis:['Date'],now:Date.now()});
   const app=createApp();
   try {
     assert.equal((await app.inject({method:'POST',url:'/v1/auth/register',payload:{email:'large@example.com',password:'x'.repeat(40_000)}})).statusCode,413);
@@ -80,5 +82,23 @@ test('AUTH-ABUSE body size and request rate limits reject excess traffic', async
       if(response.statusCode===429){limited=true;assert.ok(response.headers['retry-after']);break;}
     }
     assert.ok(limited,'Excess requests must receive an explicit rate-limit response');
+    t.mock.timers.tick(60_001);
+    assert.equal((await app.inject('/health')).statusCode,200,'Requests recover after the rate window expires');
   } finally {await app.close();}
+});
+
+for(const size of [12,256])test(`AUTH-BOUNDARY accepts and authenticates a ${size}-character password`,async()=>{
+ const app=createApp();try{
+  const payload={email:'boundary@example.com',password:'x'.repeat(size)};
+  assert.equal((await app.inject({method:'POST',url:'/v1/auth/register',payload})).statusCode,201);
+  assert.equal((await app.inject({method:'POST',url:'/v1/auth/login',payload})).statusCode,200);
+ }finally{await app.close();}
+});
+test('AUTH-FAILURE unknown identity and incorrect password return the same rejection',async()=>{
+ const app=createApp();try{
+  await app.inject({method:'POST',url:'/v1/auth/register',payload:{email:'known@example.com',password}});
+  const login=(email:string)=>app.inject({method:'POST',url:'/v1/auth/login',payload:{email,password:'incorrect password'}});
+  const wrong=await login('known@example.com'),unknown=await login('missing@example.com');
+  assert.equal(wrong.statusCode,401);assert.equal(unknown.statusCode,401);assert.equal(wrong.json().message,unknown.json().message);
+ }finally{await app.close();}
 });
