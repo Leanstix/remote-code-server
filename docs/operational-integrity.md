@@ -6,9 +6,10 @@ No finite suite proves every OS, application, or network condition works. **Auto
 
 ## Verification recorded for this change
 
-Local checks on 2026-12-11 passed: **84 server, 54 agent (including isolated X11 and tmux), 50 browser, 74 Android logic, 19 extension command, and seven Wayland Python tests**. Builds, Android Hermes export, and VSIX packaging passed. Native tests additionally passed against real applications on Windows, macOS, and X11; GNOME portal interaction and KDE fallback rejection passed in Actions. Counts include parameterized boundary cases and desktop/phone browser repetitions; they are not counts of distinct end-to-end product workflows.
+Local checks on 2026-12-11 passed: **84 server, 50 browser, 74 Android logic, 19 extension command, and seven Wayland Python tests**. The agent now has 58 cases: its latest local run passed 57 with the optional X11 case skipped; that X11 case and tmux passed in the earlier complete 54-case run. Four additional cases verify asynchronous text/key completion, submission ordering, failure propagation and focus revalidation. Builds, Android Hermes export, and VSIX packaging passed. Native tests additionally passed against real applications on Windows, macOS, and X11; GNOME portal interaction and KDE fallback rejection passed in Actions. Counts include parameterized boundary cases and desktop/phone browser repetitions; they are not counts of distinct end-to-end product workflows.
 
-Native evidence for implementation commit `47ad600a326c47ecdf9d32f1a31c9660cdcc14e9`: [Windows/macOS/X11 run](https://github.com/Leanstix/remote-code-agent/actions/runs/48744832728), [GNOME/KDE run](https://github.com/Leanstix/remote-code-agent/actions/runs/48744832744). Later documentation-only revisions have their own CI runs. All real-environment acceptance cases below remain pending unless separately recorded; the automated native fixture does not certify arbitrary editors, Android devices, DPI settings or permission dialogs.
+Native evidence after the macOS ordering fix at `2602f7f28153217349c449073ff5e560486c3d4c`: [Windows/macOS/X11 run](https://github.com/Leanstix/remote-code-agent/actions/runs/48746374432). Portal evidence at `47ad600a326c47ecdf9d32f1a31c9660cdcc14e9`: [GNOME/KDE run](https://github.com/Leanstix/remote-code-agent/actions/runs/48744832744). A repeated CI run exposed an intermittent macOS shortcut/text sequencing failure; the adapter now awaits paced key/text completion and CI repeats the macOS fixture three times. Check the PR jobs for the exact latest revision. All real-environment acceptance cases below remain pending unless separately recorded; the automated native fixture does not certify arbitrary editors, Android devices, DPI settings or permission dialogs.
+
 
 ## Reproduce the automated checks
 
@@ -82,6 +83,7 @@ Read the named test files in `test/` for exact payloads and assertions. The HTTP
 | NATIVE-COORDINATES / native-controls | Negative monitor coordinates, normalized edges, NaN/infinite/out-of-range input | Correct selected-window pixel mapping; invalid point never reaches OS |
 | NATIVE-RELEASE / native-controls | Mouse-down failure, focus loss, geometry movement/resize during drag | Abort operation; release held mouse button in cleanup |
 | NATIVE-FOCUS / native-controls | Window closes or focus changes between text and Enter | Stop unsafe continuation; do not send final Enter elsewhere |
+| NATIVE-ORDER / native-controls | Delayed/rejected native text or key completion, focus lost while waiting | Await adapter completion; no premature result, final Enter, or success after failure |
 | INPUT-* / desktop-input, window-input | Platform primary modifier, legacy interrupt, line-ending normalization, unsupported controls, bounded drag/scroll | Correct platform keys/text and deterministic validation |
 | TMUX-IDENTITY / tmux | Replace tmux server/pane after selection | Old identity cannot capture or receive input |
 | TMUX-PASTE / tmux | Send Unicode multiline text/tabs without Enter and primary shortcut | Exact bracketed-paste bytes and key bytes; temporary paste buffer removed |
