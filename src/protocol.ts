@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
 const id = z.string().min(1).max(100);
+const coordinate = z.number().min(0).max(1);
+const frameId = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const button = z.enum(['left', 'right']);
+const modifier = z.enum(['Control', 'Alt', 'Shift', 'Meta', 'Primary']);
+const key = z.enum(['Enter', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Tab', 'Space', 'C-c',
+  'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown',
+  ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789']);
 export const sourceSchema = z.object({
   id, name: z.string().min(1).max(160),
   kind: z.enum(['terminal', 'window']), interactive: z.boolean(),
@@ -22,9 +29,15 @@ export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('subscribe'), deviceId: id, sourceId: id }),
   z.object({ type: z.literal('input'), requestId: id, text: z.string().min(1).max(8_000), enter: z.boolean() }),
   z.object({ type: z.literal('key'), requestId: id,
-    key: z.enum(['Enter', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Tab', 'Space', 'C-c']) }),
+    key, modifiers: z.array(modifier).max(5).optional() }),
   z.object({ type: z.literal('pointer'), requestId: id,
     frameId: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     x: z.number().min(0).max(1), y: z.number().min(0).max(1), button: z.enum(['left', 'right']) }),
+  z.object({ type: z.literal('scroll'), requestId: id, frameId, x: coordinate, y: coordinate,
+    deltaX: z.number().int().min(-20).max(20).default(0), deltaY: z.number().int().min(-20).max(20).default(0),
+  }).refine(value => value.deltaX !== 0 || value.deltaY !== 0, 'Scroll needs a nonzero amount'),
+  z.object({ type: z.literal('drag'), requestId: id, frameId, button: button.default('left'),
+    points: z.array(z.object({ x: coordinate, y: coordinate })).min(2).max(64),
+    durationMs: z.number().int().min(100).max(3000).default(500) }),
   z.object({ type: z.literal('result'), requestId: id, ok: z.boolean(), error: z.string().max(200).optional() }),
 ]);

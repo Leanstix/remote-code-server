@@ -12,7 +12,7 @@ Working development backend with persistent SQLite accounts, revocable sessions,
 
 ## Run locally
 
-Requires Node.js 24 or newer. Check out `feat/connection-foundation` in all five repositories while these changes are under review.
+Requires Node.js 24 or newer. Check out `feat/native-desktop-controls` in all five repositories while these changes are under review.
 
 ```sh
 npm ci
@@ -34,7 +34,13 @@ Run the web client on port 5173. Its development proxy forwards `/v1` HTTP and W
 
 The relay processes terminal content in plaintext in server memory. TLS protects transport when HTTPS/WSS is configured. The latest terminal screen or window image is kept in memory for each live source. Window images are forwarded only to an authorized client subscribed to that source. View-only sources reject input. Durable transcript history and end-to-end encryption are pending.
 
-The current relay runs as one process. Multi-instance routing, password recovery, email verification, Wayland capture integration, and dedicated assistant integrations remain planned. The workstation must stay awake and connected. See [the connection protocol](docs/protocol.md).
+The current relay runs as one process. Multi-instance routing, password recovery, email verification, and dedicated assistant integrations remain planned. The workstation must stay awake and connected. See [the connection protocol](docs/protocol.md).
+
+## Operational tests
+
+Run `npm run build && npm test`. The suite exercises real HTTP/WebSocket peers, SQLite persistence, account isolation, rate limits, revocation, unknown delivery, and bounded media/input.
+
+See the [shared test catalogue and pending device/desktop acceptance cases](docs/operational-integrity.md). CI runs on pull requests. Preserve individual micro commits.
 
 ## Related repositories
 

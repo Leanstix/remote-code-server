@@ -14,3 +14,17 @@ test('window media and pointer coordinates are bounded and typed', () => {
     assert.equal(messageSchema.safeParse({ ...pointer, ...invalid }).success, false);
   }
 });
+
+test('scrolling, drag paths and shortcuts have finite bounded payloads', () => {
+  const scroll = { type: 'scroll', requestId: 'scroll', frameId: 1, x: 0.5, y: 0.5, deltaY: 3 };
+  assert.equal(messageSchema.safeParse(scroll).success, true);
+  assert.equal(messageSchema.safeParse({ ...scroll, deltaY: 0 }).success, false);
+  assert.equal(messageSchema.safeParse({ ...scroll, deltaY: 1000 }).success, false);
+  const drag = { type: 'drag', requestId: 'drag', frameId: 1, points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] };
+  assert.equal(messageSchema.safeParse(drag).success, true);
+  assert.equal(messageSchema.safeParse({ ...drag, durationMs: 10000 }).success, false);
+  assert.equal(messageSchema.safeParse({ ...drag, points: [{ x: -1, y: 0 }, { x: 1, y: 1 }] }).success, false);
+  assert.equal(messageSchema.safeParse({ type: 'key', requestId: 'key', key: 'A', modifiers: ['Primary'] }).success, true);
+  assert.equal(messageSchema.safeParse({ type: 'key', requestId: 'key', key: 'run-command' }).success, false);
+  assert.equal(messageSchema.safeParse({ type: 'input', requestId: 'text', text: 'first\nsecond', enter: false }).success, true);
+});

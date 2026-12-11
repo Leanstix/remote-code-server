@@ -10,11 +10,11 @@ Agents publish a complete list with `{ "type": "sources", "sources": [{ "id": ".
 
 Clients receive `sources` messages containing their online workstations and sources, then send `{ "type": "subscribe", "deviceId": "...", "sourceId": "..." }`. Agents send `{ "type": "screen", "sourceId": "...", "text": "..." }`. Terminal screens are current text snapshots. The relay keeps only the most recent snapshot in memory.
 
-Clients send `{ "type": "input", "requestId": "unique-id", "text": "...", "enter": true }`. The relay forwards input only to the subscribed source when it is interactive. Agents return `{ "type": "result", "requestId": "...", "ok": true }` or `ok: false` with an error. Acknowledgment confirms input delivery to the terminal. The coding assistant determines when to process it. Disconnected inputs are discarded. Clients must never automatically retry an input with an unknown outcome.
+Clients send `{ "type": "input", "requestId": "unique-id", "text": "...", "enter": true }`. The relay forwards input only to the subscribed source when it is interactive. Agents return `{ "type": "result", "requestId": "...", "ok": true }` or `ok: false` with an error. Acknowledgment confirms input delivery to the selected application or terminal. The coding assistant determines when to process it. Disconnected inputs are discarded. Clients must never automatically retry an input with an unknown outcome.
 
 Source removal or agent disconnection emits `source.closed` to subscribed clients and an updated source list. Device revocation closes the agent connection. Authorization is checked throughout each connection. The relay must never forward between different owners.
 
-Clients can send a `key` message with `requestId` and one of `Enter`, `Escape`, `Up`, `Down`, `Left`, `Right`, `Tab`, `Space`, or `C-c`. These follow the same subscription, interactive-access, and acknowledgment rules as text input.
+Clients can send a `key` message with `requestId` and one of `Enter`, `Escape`, `Up`, `Down`, `Left`, `Right`, `Tab`, `Space`, or `C-c`, plus `Backspace`, `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, F1–F12, A–Z, and 0–9. An optional `modifiers` array accepts `Control`, `Alt`, `Shift`, `Meta`, and `Primary`. `Primary` resolves to Command on macOS application windows and Control on Windows, Linux, and tmux. `C-c` always sends Control+C. These follow the same subscription, interactive-access, and acknowledgment rules as text input.
 
 ## Application window images
 
@@ -23,3 +23,11 @@ An agent advertising `kind: "window"` sends a `frame` message with `sourceId`, i
 A client sends `pointer` with `requestId`, the displayed `frameId`, normalized `x` and `y` in the inclusive range 0 to 1, and `button` of `left` or `right`. These actions require an interactive window belonging to the client's account. The agent validates the image age and dimensions before mapping the point to the native window. Taps older than five seconds or referring to changed dimensions fail through a `result` acknowledgment. Clients should request a fresh view and let the user retry.
 
 The existing `input` and `key` messages also apply to interactive windows. A window text input can set `enter: false` to type without submission. An acknowledgment confirms delivery to the application input system. The application determines how to process that input.
+
+## Scrolling, dragging, and multiline text
+
+Interactive windows accept `scroll` with `requestId`, `frameId`, normalized `x`/`y`, and signed integer `deltaX`/`deltaY` steps. Each axis is bounded to −20 through 20, and at least one must be nonzero. Positive values scroll right or down inside the application.
+
+A `drag` includes `requestId`, the initial displayed `frameId`, 2–64 normalized `points`, an optional `button` (default `left`), and `durationMs` between 100 and 3000 (default 500). The agent performs one bounded mouse-down/move/mouse-up operation and releases the button on failure. Both actions use the pointer frame age and geometry checks and acknowledgment rules. They are rejected for terminal sources.
+
+Text supports up to 8000 characters including newlines and tabs. The agent normalizes CRLF/CR to LF and rejects other control characters. Native keyboard adapters use Shift+Enter for application newlines before optional final submission. Wayland uses the approved Clipboard portal to paste literal UTF-8 text, including newlines and tabs, and places that text in the workstation clipboard. The application controls their behavior. The tmux adapter uses bracketed paste when the target supports it, preserves literal newlines, and presses Enter only when `enter` is true. The relay does not interpret the text as a shell command or decide when the assistant accepts it.

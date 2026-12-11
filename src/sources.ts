@@ -87,12 +87,12 @@ export function createSources(connections: Set<Connection>, db: Store) {
         text: agent.screens.get(message.sourceId) ?? '' });
       return;
     }
-    if (message.type === 'input' || message.type === 'key' || message.type === 'pointer') {
+    if (message.type === 'input' || message.type === 'key' || message.type === 'pointer' || message.type === 'scroll' || message.type === 'drag') {
       const agent = agentFor(connection);
       if (!agent?.sources.some(source => source.id === connection.subscription?.sourceId && source.interactive)) {
         throw new Error();
       }
-      if (message.type === 'pointer' && !agent.sources.some(source => source.id === connection.subscription?.sourceId && source.kind === 'window')) {
+      if (['pointer', 'scroll', 'drag'].includes(message.type) && !agent.sources.some(source => source.id === connection.subscription?.sourceId && source.kind === 'window')) {
         throw new Error();
       }
       if ([...pending.values()].filter(request => request.client === connection).length >= 16) throw new Error();
