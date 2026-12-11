@@ -36,6 +36,12 @@ The relay processes terminal content in plaintext in server memory. TLS protects
 
 The current relay runs as one process. Multi-instance routing, password recovery, email verification, and dedicated assistant integrations remain planned. The workstation must stay awake and connected. See [the connection protocol](docs/protocol.md).
 
+## Operational tests
+
+Run `npm run build && npm test`. The suite exercises real HTTP/WebSocket peers, SQLite persistence, account isolation, rate limits, revocation, unknown delivery, and bounded media/input.
+
+See the [shared test catalogue and pending device/desktop acceptance cases](docs/operational-integrity.md). CI runs on pull requests. Preserve individual micro commits.
+
 ## Related repositories
 
 - [remote-code-web](https://github.com/Leanstix/remote-code-web)
