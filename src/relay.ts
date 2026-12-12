@@ -18,7 +18,7 @@ export function registerRelay(app: FastifyInstance, db: Store) {
       let alive = true;
       let windowStart = Date.now();
       let frames = 0;
-      const timeout = setTimeout(() => socket.close(1008, 'Authentication required'), 5000);
+      const timeout = setTimeout(() => socket.close(1013, 'Authentication timed out'), 5000);
       const heartbeat = setInterval(() => {
         if (!alive || (connection && !authorized(db, connection))) {
           socket.terminate();
@@ -57,7 +57,12 @@ export function registerRelay(app: FastifyInstance, db: Store) {
           }
           if (!authorized(db, connection)) throw new Error('Access revoked');
           sources.handle(connection, message);
-        } catch { socket.close(1008, 'Invalid message or authorization'); }
+        } catch (error) {
+          const storage = (error as { code?: string }).code === 'ERR_SQLITE_ERROR';
+          if (storage) console.error('Relay storage failure:', error);
+          // 1008 tells peers to stop retrying, so reserve it for rejected access or messages.
+          socket.close(storage ? 1011 : 1008, storage ? 'Server storage unavailable' : 'Invalid message or authorization');
+        }
       });
       socket.on('error', () => socket.terminate());
       socket.on('close', () => {

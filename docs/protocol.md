@@ -16,6 +16,8 @@ Clients send `{ "type": "input", "requestId": "unique-id", "text": "...", "enter
 
 Source removal or agent disconnection emits `source.closed` to subscribed clients and an updated source list. Device revocation closes the agent connection. Authorization is checked throughout each connection. The relay must never forward between different owners.
 
+Close code 1008 means the credential or message was rejected; peers must not retry automatically. Code 1013 (slow connection or authentication deadline), 1011 (server storage failure), and ordinary disconnects are temporary; peers reconnect and authenticate again.
+
 Clients can send a `key` message with `requestId` and one of `Enter`, `Escape`, `Up`, `Down`, `Left`, `Right`, `Tab`, `Space`, or `C-c`, plus `Backspace`, `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, F1–F12, A–Z, and 0–9. An optional `modifiers` array accepts `Control`, `Alt`, `Shift`, `Meta`, and `Primary`. `Primary` resolves to Command on macOS application windows and Control on Windows, Linux, and tmux. `C-c` always sends Control+C. These follow the same subscription, interactive-access, and acknowledgment rules as text input.
 
 ## Application window images

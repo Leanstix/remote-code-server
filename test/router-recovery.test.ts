@@ -67,7 +67,7 @@ test('ROUTER-BACKPRESSURE drops live frames but retains the latest snapshot for 
   f.client.socket.bufferedAmount=0;f.handle(f.client,{type:'subscribe',deviceId:'device',sourceId:'window'});
   assert.deepEqual(f.client.messages.at(-1),frame);
   f.client.socket.bufferedAmount=1_000_001;send(f.client.item.socket,{type:'ready'});
-  assert.deepEqual(f.client.closes,[[1008,'Slow connection']]);
+  assert.deepEqual(f.client.closes,[[1013,'Slow connection']]);
  }finally{f.close();}
 });
 
