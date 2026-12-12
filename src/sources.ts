@@ -83,7 +83,13 @@ export function createSources(connections: Set<Connection>, db: Store) {
     if (message.type === 'subscribe') {
       connection.subscription = { deviceId: message.deviceId, sourceId: message.sourceId };
       const agent = agentFor(connection);
-      if (!agent?.sources.some(source => source.id === message.sourceId)) throw new Error();
+      if (!agent) {
+        // Sources can close while a selection is in transit. Foreign and missing
+        // sources get the same answer, so nothing about other accounts is revealed.
+        connection.subscription = undefined;
+        send(connection.socket, { type: 'source.closed' });
+        return;
+      }
       send(connection.socket, { type: 'subscribed', ...connection.subscription });
       const frame = agent.frames.get(message.sourceId);
       if (frame) send(connection.socket, frame);
@@ -93,7 +99,12 @@ export function createSources(connections: Set<Connection>, db: Store) {
     }
     if (message.type === 'input' || message.type === 'key' || message.type === 'pointer' || message.type === 'scroll' || message.type === 'drag') {
       const agent = agentFor(connection);
-      if (!agent?.sources.some(source => source.id === connection.subscription?.sourceId && source.interactive)) {
+      if (!agent) {
+        send(connection.socket, { type: 'result', requestId: message.requestId, ok: false,
+          error: 'The shared source closed. Nothing was sent.' });
+        return;
+      }
+      if (!agent.sources.some(source => source.id === connection.subscription?.sourceId && source.interactive)) {
         throw new Error();
       }
       if (['pointer', 'scroll', 'drag'].includes(message.type) && !agent.sources.some(source => source.id === connection.subscription?.sourceId && source.kind === 'window')) {

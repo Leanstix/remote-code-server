@@ -14,7 +14,7 @@ Clients receive `sources` messages containing their online workstations and sour
 
 Clients send `{ "type": "input", "requestId": "unique-id", "text": "...", "enter": true }`. The relay forwards input only to the subscribed source when it is interactive. Agents return `{ "type": "result", "requestId": "...", "ok": true }` or `ok: false` with an error. Acknowledgment confirms input delivery to the selected application or terminal. The coding assistant determines when to process it. Disconnected inputs are discarded. Clients must never automatically retry an input with an unknown outcome.
 
-Source removal or agent disconnection emits `source.closed` to subscribed clients and an updated source list. Device revocation closes the agent connection. Authorization is checked throughout each connection. The relay must never forward between different owners.
+Source removal or agent disconnection emits `source.closed` to subscribed clients and an updated source list. Subscribing to a source that is missing, already closed, or owned by another account also returns `source.closed` and keeps the connection open. Input without an available source returns `ok: false` and is never queued. Device revocation closes the agent connection. Authorization is checked throughout each connection. The relay must never forward between different owners.
 
 Close code 1008 means the credential or message was rejected; peers must not retry automatically. Code 1013 (slow connection or authentication deadline), 1011 (server storage failure), and ordinary disconnects are temporary; peers reconnect and authenticate again.
 

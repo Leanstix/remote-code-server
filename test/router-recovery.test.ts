@@ -77,7 +77,8 @@ test('ROUTER-CACHE source withdrawal removes cached pixels and closes the subscr
   f.client.messages.length=0;f.handle(f.agent,{type:'sources',sources:[]});
   assert.equal(f.agent.item.frames.size,0);assert.equal(f.client.item.subscription,undefined);
   assert.ok(f.client.messages.some(m=>m.type==='source.closed'));
-  assert.throws(()=>f.handle(f.client,{type:'key',requestId:'late',key:'Enter'}));
+  f.agent.messages.length=0;f.handle(f.client,{type:'key',requestId:'late',key:'Enter'});
+  assert.deepEqual(f.client.messages.at(-1),{type:'result',requestId:'late',ok:false,error:'The shared source closed. Nothing was sent.'});assert.equal(f.agent.messages.length,0);
  }finally{f.close();}
 });
 

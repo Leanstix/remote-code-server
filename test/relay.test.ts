@@ -25,7 +25,7 @@ test('relay isolates owners, routes input results, and removes revoked sources',
     const send = (value: object) => socket.send(JSON.stringify(value));
     send({ type: 'auth', role, token });
     await next('ready');
-    return { socket, next, send };
+    return { socket, next, send, queue };
   }
   try {
     const post = async (path: string, payload: object, token?: string) => (await app.inject({
@@ -95,7 +95,11 @@ test('relay isolates owners, routes input results, and removes revoked sources',
     viewer.send({ type: 'pointer', requestId: 'rejected-tap', frameId: 1, x: 0.5, y: 0.5, button: 'left' });
     assert.equal((await once(viewer.socket, 'close'))[0], 1008);
     stranger.send({ type: 'subscribe', deviceId: device.id, sourceId: source.id });
-    assert.equal((await once(stranger.socket, 'close'))[0], 1008);
+    await stranger.next('source.closed');
+    agent.send({ type: 'screen', sourceId: source.id, text: 'Private to the owner' });
+    stranger.send({ type: 'key', requestId: 'foreign', key: 'Enter' });
+    assert.equal((await stranger.next('result')).ok, false);
+    assert.deepEqual(stranger.queue.filter(value => ['subscribed', 'screen', 'frame'].includes(value.type)), []);
     const closed = once(agent.socket, 'close');
     await app.inject({ method: 'DELETE', url: `/v1/devices/${device.id}`,
       headers: { authorization: `Bearer ${alice.token}` } });
