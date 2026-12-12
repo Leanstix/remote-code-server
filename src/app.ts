@@ -11,6 +11,12 @@ export function createApp(options: { databasePath?: string; allowedOrigins?: str
   const app = Fastify({ logger: false, bodyLimit: 32_768, trustProxy: options.trustProxy ?? false });
   const db = openStore(options.databasePath ?? ':memory:');
   app.addHook('onClose', async () => db.close());
+  app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
+    if (error.statusCode && error.statusCode < 500) return reply.send(error);
+    // Storage and runtime details belong in the server log, not the response.
+    console.error(`${request.method} ${request.routeOptions.url ?? 'unknown route'} failed:`, error);
+    return reply.code(500).send({ statusCode: 500, error: 'Internal Server Error', message: 'The server could not complete the request. Try again.' });
+  });
   app.register(async scope => {
     await scope.register(rateLimit, { max: 60, timeWindow: '1 minute' });
     await scope.register(cors, { origin: options.allowedOrigins ?? [], methods: ['GET', 'POST', 'DELETE'],
