@@ -68,3 +68,20 @@ test('STARTUP reports invalid configuration without a stack trace', { timeout: 2
   assert.match(server.output, /could not start\. PORT must be/);
   assert.doesNotMatch(server.output, /at .*\.ts:/);
 });
+
+test('STARTUP a port already in use exits with a readable reason', { timeout: 20_000 }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'remote-code-port-'));
+  const first = await start({ DATABASE_PATH: join(directory, 'a.sqlite'), PORT: '0', HOST: '127.0.0.1' });
+  try {
+    const port = new URL(await first.listening).port;
+    const second = await start({ DATABASE_PATH: join(directory, 'b.sqlite'), PORT: port, HOST: '127.0.0.1' });
+    assert.equal((await second.exited)[0], 1);
+    assert.match(second.output, /could not start\..*(EADDRINUSE|in use)/);
+  } finally { first.child.kill('SIGKILL'); await first.exited; await rm(directory, { recursive: true, force: true }); }
+});
+
+test('STARTUP an unusable database path exits with a readable reason', { timeout: 20_000, skip: process.platform === 'win32' && 'POSIX path' }, async () => {
+  const server = await start({ DATABASE_PATH: '/dev/null/state.sqlite', PORT: '0' });
+  assert.equal((await server.exited)[0], 1);
+  assert.match(server.output, /could not start\./);
+});
