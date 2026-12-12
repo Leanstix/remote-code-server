@@ -12,7 +12,7 @@ Working development backend with persistent SQLite accounts, revocable sessions,
 
 ## Run locally
 
-Requires Node.js 24 or newer. Check out `feat/native-desktop-controls` in all five repositories while these changes are under review.
+Requires Node.js 24 or newer.
 
 ```sh
 npm ci
