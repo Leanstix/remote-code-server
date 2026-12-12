@@ -12,7 +12,7 @@ export type Connection = {
 };
 
 export function send(socket: WebSocket, message: object) {
-  if (socket.bufferedAmount > 1_000_000) return socket.close(1008, 'Slow connection');
+  if (socket.bufferedAmount > 1_000_000) return socket.close(1013, 'Slow connection');
   if (socket.readyState === 1) socket.send(JSON.stringify(message));
 }
 

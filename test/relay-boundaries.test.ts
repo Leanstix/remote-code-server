@@ -112,9 +112,9 @@ test('WS-REVOKE workstation revocation resolves pending delivery as unknown, wit
  }finally{await f.close();}
 });
 
-test('WS-DEADLINE silent unauthenticated sockets close after five seconds',async t=>{
+test('WS-DEADLINE silent unauthenticated sockets close as retryable after five seconds',async t=>{
  const f=await relayFixture();t.mock.timers.enable({apis:['setTimeout','setInterval']});
- try{const peer=await f.peer();t.mock.timers.tick(5000);assert.equal((await peer.closed)[0],1008);}finally{await f.close();}
+ try{const peer=await f.peer();t.mock.timers.tick(5000);assert.equal((await peer.closed)[0],1013);}finally{await f.close();}
 });
 test('WS-HEARTBEAT clients that stop answering pings are terminated without a replay',async t=>{
  const f=await relayFixture();t.mock.timers.enable({apis:['setTimeout','setInterval']});
