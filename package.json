@@ -10,7 +10,8 @@
     "dev": "tsx watch src/main.ts",
     "build": "tsc",
     "start": "node dist/main.js",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "test:workspace": "npm run build && npm --prefix ../remote-code-agent run build && node scripts/workspace-e2e.mjs"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
