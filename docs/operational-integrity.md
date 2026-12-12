@@ -4,7 +4,15 @@ This is the shared test catalogue for the five Remote Code repositories. It cove
 
 No finite suite proves every OS, application, or network condition works. **Automated** below means executable regression coverage exists. **Manual / pending** means a reproducible acceptance case has been specified but is not reported as passing. A phone-sized Chromium run is browser coverage, not native Android runtime coverage. Extension command mocks are not a real VS Code extension host.
 
-## Verification recorded for this change
+## Verification recorded on 2026-12-12 (unattended reliability)
+
+Local Linux checks passed: **141 server, 179 agent, 108 browser (54 cases on desktop and phone viewports), 117 Android, 23 extension, 7 installer, and 10 Wayland Python tests**. The agent's optional isolated-X11 capture test was skipped. The VSIX and Android Hermes export built. The workspace scenario below also passed. Native Windows, macOS, X11 and Wayland workflows were **not** run for this change, and no physical phone was used; the manual cases remain pending.
+
+## Workspace scenario
+
+`npm run test:workspace` in the server repository mocks nothing. It starts this server, the built agent CLI, a private tmux server and a phone-sized Chromium, then checks: account creation and pairing; two sessions shared at once from one workstation; follow-ups reaching only the selected terminal; recovery after the server is killed and restarted; recovery after the server freezes without closing connections; stopping one share without affecting the other; and immediate loss of access on revocation. It needs the agent and web repositories beside the server with dependencies installed, plus tmux and Chromium.
+
+## Verification recorded for the native desktop change
 
 Local checks on 2026-12-11 passed: **84 server, 62 agent (including isolated X11 and tmux), 50 browser, 74 Android logic, 19 extension command, and seven Wayland Python tests**. Builds, Android Hermes export, VSIX packaging, and the native X11 fixture passed. Native platform/portal CI evidence is linked below. Counts include parameterized boundary cases and desktop/phone browser repetitions; they are not counts of distinct end-to-end product workflows.
 
@@ -64,6 +72,14 @@ Read the named test files in `test/` for exact payloads and assertions. The HTTP
 | ROUTER-BACKPRESSURE / router-recovery | Client buffered amount >=256KB, then >1MB | Drop live image at lower threshold; retain latest cache; close slow socket at upper threshold |
 | ROUTER-CACHE / router-recovery | Withdraw source or change window into terminal | Clear incompatible cached media; close unavailable subscription; reject incompatible pointer input |
 | ROUTER-SOURCES / router-recovery | Duplicate source IDs, unpublished media, agent attempting client input | Reject invalid routing operations |
+| SETTINGS, STARTUP / settings | Invalid port or proxy, missing database directory, occupied port, unusable path, SIGTERM | Readable failure and exit code 1; private directory created; clean exit |
+| PROXY / proxy | Many users behind a trusted proxy; forged forwarding headers | Separate limits per real client; forged addresses ignored |
+| HTTP-ERROR / errors | Storage failure during a request; malformed requests | Generic 500 with server-side log; no database details or secrets exposed; specific 4xx kept |
+| PAIR-ROLLBACK / pairing-rollback | Storage fails during approval | Code stays pending and can be approved later |
+| MULTI-SHARE / multi-share | Several sharing processes on one workstation; reconnect, duplicate IDs, cap, revocation | Independent sessions; only the same process is replaced; correct input routing; all closed on revoke |
+| CLOSED-* / closed-source | Select or send to a closed, missing or foreign source | Connection stays open; `source.closed` or refused result; identical answers for foreign and missing sources |
+| HEARTBEAT / heartbeat | Ping before and after authentication, after logout, in bursts | Answered only for authorized peers and within message limits |
+| WS-STORAGE, SHUTDOWN / close-codes, shutdown | Database failure or server stop with live peers | Closed as temporary, never as a rejected credential |
 | PROTO-* / protocol-boundaries | Exact minimum/maximum and one-over text, JPEG, frame ID/dimensions, source count, key/modifier, drag/path/duration, coordinate and scroll limits | Accept valid boundaries; reject unsupported types, control characters, nonfinite/out-of-range values |
 
 ## Automated agent and desktop cases
@@ -81,6 +97,17 @@ Read the named test files in `test/` for exact payloads and assertions. The HTTP
 | AGENT-CAPTURE / agent-relay | Capture throws after ready | Withdraw source, stop connection, release resources |
 | AGENT-CLEANUP / agent-relay | Source cleanup itself throws | Process handlers still removed; failure surfaces |
 | AGENT-RECONNECT / agent-relay | Relay restarts after completed or uncertain command | Reauthenticate after five seconds; republish source/media; never replay command |
+| AGENT-HEARTBEAT, AGENT-DEADLINK / agent-heartbeat | Silent link, relay never ready, late input on an abandoned link, Ctrl+C on a dead link | Reconnect automatically; late input never delivered; prompt exit |
+| AGENT-BACKPRESSURE / agent-backpressure | Final terminal change occurs while the link is congested | Latest screen delivered once after recovery |
+| AGENT-HICCUP / agent-capture-recovery | Temporary capture failures, isolated or continuous | Sharing continues; source withdrawn after 30 consecutive failures |
+| PAIR-* / pair | Dropped connections, 429, 5xx, proxy and captive-portal pages, expiry, clock difference | Same code survives interruptions; credential saved once and never printed |
+| CAPTURE-STALL, CAPTURE-SLEEP / stall | Helper stops producing images; workstation sleeps for hours | Real stalls reported; waking does not end sharing |
+| JPEG-* / jpeg, test_capture.py | Detailed window exceeds the image limit | Lower quality instead of stopping |
+| HELPER-* / desktop-worker | Corrupt output, exit, timeout, out-of-order results | Correct correlation; explicit unknown delivery; failures stop input |
+| WINDOW-*, TERMINAL-* / share-window, share-terminal | Complete sharing flow with a stand-in portal helper or real tmux | Correct source, media, input and withdrawal; terminal program keeps running |
+| X11-* / x11-input | Stand-in X11 tools: focus loss, covered window, moved window, replaced window, clipboard failure | No input to the wrong window; held button released; text never in process arguments |
+| TMUX-LOCALE, TMUX-STALL / tmux-environment | C locale, unresponsive or missing tmux | Panes and Unicode intact; temporary failures distinguished |
+| CLI / cli | Unknown options, missing or conflicting targets | Readable message, exit code 1 |
 | NATIVE-COORDINATES / native-controls | Negative monitor coordinates, normalized edges, NaN/infinite/out-of-range input | Correct selected-window pixel mapping; invalid point never reaches OS |
 | NATIVE-RELEASE / native-controls | Mouse-down failure, focus loss, geometry movement/resize during drag | Abort operation; release held mouse button in cleanup |
 | NATIVE-FOCUS / native-controls | Window closes or focus changes between text and Enter | Stop unsafe continuation; do not send final Enter elsewhere |
@@ -117,10 +144,17 @@ Read the named test files in `test/` for exact payloads and assertions. The HTTP
 | WEB-TOUCH / relay-resilience | Actual Chromium touchscreen tap at phone viewport; explicit context click | One normalized left pointer per tap; right button only when requested |
 | WEB-DRAG / relay-resilience | Leave image during gesture; new frame arrives during drag | Cancel outside gesture; retained drag-start frame reference |
 | MOBILE-GESTURES / relay | Scroll and drag with newer frame available; invalid coordinate | Correct frame IDs; invalid input rejected by hook |
+| WEB/MOBILE-HEARTBEAT, DEADLINK, HANDSHAKE / heartbeat | Network change leaves a dead socket; relay never becomes ready | Stale output cleared; reconnect and resubscribe within about 30 seconds; no replay |
+| TERMINAL-*, MOBILE-UNDELIVERED / terminal, undelivered | Refused or uncertain message, disconnect, switching sessions | Text returns to the composer, never resent or carried into another session |
+| API-FAILURE, API-REVOKE / web api-failures | Proxy pages, offline, timeout, failed removal | Readable reason; workstation stays listed when removal fails |
+| SHORTCUT-*, WINDOW-ZOOM / web shortcuts | Every quick action, custom modifiers, maximum zoom | Supported keys only; correct application position |
+| SCREEN-* / Android screens | Real screens rendered with stand-in native primitives | Sign-in, restore, sign-out, sessions, composer, keys, shortcuts and gestures behave correctly |
+| SIGNOUT / Android sign-out | Locked storage, offline, hung server | Signed out only if the credential is erased or revoked |
 | API-ORIGIN / Android api | Production HTTP, URL credentials/path/query/hash, development emulator loopback | Strict origin validation; public HTTP denied; explicit dev loopback supported |
 | API-HTTP / Android api | GET, Unicode JSON POST, 204, 401/403/429/500/503, dropped POST response | Correct method/headers/body; preserve status; no retry of uncertain POST |
 | SESSION-* / Android session | Empty/corrupt store, invalid saved origin/token, 401, offline/503/429, keystore read/delete failure | Validate before networking; remove invalid/rejected credentials; retain valid session on transient failures; startup completes |
 | SESSION-IDENTITY / Android session | Server returns updated account identity | Restored user comes from authenticated response |
+| EXT-GUIDANCE, EXT-MULTI / VS Code commands | No tmux session; several shares | Specific guidance; one named terminal per session |
 | EXT-REGISTER / VS Code commands | Activate/dispose extension | Both commands register and dispose correctly |
 | EXT-WINDOW / VS Code commands | Valid native/portal ID, access choice, selection/access cancellation | Exact CLI arguments with explicit opt-in; cancel launches nothing |
 | EXT-INJECTION / VS Code commands | Shell fragments or malformed window/pane IDs | Reject before terminal command construction |

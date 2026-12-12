@@ -43,6 +43,8 @@ The current relay runs as one process. Multi-instance routing, password recovery
 
 Run `npm run build && npm test`. The suite exercises real HTTP/WebSocket peers, SQLite persistence, account isolation, rate limits, revocation, unknown delivery, and bounded media/input.
 
+With the agent and web repositories beside this one, `npm run test:workspace` runs the complete phone-to-terminal scenario with nothing mocked.
+
 See the [shared test catalogue and pending device/desktop acceptance cases](docs/operational-integrity.md). CI runs on pull requests. Preserve individual micro commits.
 
 ## Related repositories
