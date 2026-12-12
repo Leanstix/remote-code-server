@@ -51,12 +51,13 @@ export function registerRelay(app: FastifyInstance, db: Store) {
             }
             connections.add(connection);
             clearTimeout(timeout);
-            send(socket, { type: 'ready', protocolVersion: 1 });
+            send(socket, { type: 'ready', protocolVersion: 1, heartbeat: true });
             sources.publish();
             return;
           }
           if (!authorized(db, connection)) throw new Error('Access revoked');
-          sources.handle(connection, message);
+          if (message.type === 'ping') send(socket, { type: 'pong' });
+          else sources.handle(connection, message);
         } catch (error) {
           const storage = (error as { code?: string }).code === 'ERR_SQLITE_ERROR';
           if (storage) console.error('Relay storage failure:', error);

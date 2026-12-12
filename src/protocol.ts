@@ -24,6 +24,7 @@ export type WindowFrame = z.infer<typeof frameSchema>;
 export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('auth'), role: z.enum(['agent', 'client']), token: z.string().max(256),
     instance: id.optional() }),
+  z.object({ type: z.literal('ping') }),
   z.object({ type: z.literal('sources'), sources: z.array(sourceSchema).max(32) }),
   z.object({ type: z.literal('screen'), sourceId: id, text: z.string().max(65_536) }),
   frameSchema,
