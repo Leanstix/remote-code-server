@@ -10,8 +10,10 @@ export function createSources(connections: Set<Connection>, db: Store) {
   const pending = new Map<string, { agent: Connection; client: Connection; requestId: string;
     timer: ReturnType<typeof setTimeout> }>();
   const active = () => [...connections].filter(item => item.socket.readyState === 1 && authorized(db, item));
+  // One workstation can run several sharing processes, so the source picks the connection.
   const agentFor = (client: Connection) => active().find(item => item.role === 'agent'
-    && item.userId === client.userId && item.deviceId === client.subscription?.deviceId);
+    && item.userId === client.userId && item.deviceId === client.subscription?.deviceId
+    && item.sources.some(source => source.id === client.subscription?.sourceId));
 
   function publish() {
     const online = active();
@@ -43,6 +45,8 @@ export function createSources(connections: Set<Connection>, db: Store) {
     if (connection.role === 'agent') {
       if (message.type === 'sources') {
         if (new Set(message.sources.map(source => source.id)).size !== message.sources.length) throw new Error();
+        const siblings = active().filter(item => item !== connection && item.role === 'agent' && item.deviceId === connection.deviceId);
+        if (siblings.some(item => item.sources.some(shared => message.sources.some(source => source.id === shared.id)))) throw new Error();
         connection.sources = message.sources;
         for (const id of connection.screens.keys()) {
           if (!message.sources.some(source => source.id === id && source.kind === 'terminal')) connection.screens.delete(id);

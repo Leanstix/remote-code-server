@@ -6,6 +6,8 @@ import { userFor } from './auth.js';
 import type { Store } from './store.js';
 import { createSources } from './sources.js';
 
+const maxSharesPerWorkstation = 16;
+
 export function registerRelay(app: FastifyInstance, db: Store) {
   const connections = new Set<Connection>();
   const sources = createSources(connections, db);
@@ -33,10 +35,18 @@ export function registerRelay(app: FastifyInstance, db: Store) {
           const message = messageSchema.parse(JSON.parse(raw.toString()));
           if (!connection) {
             if (message.type !== 'auth') throw new Error('Authenticate first');
-            connection = authenticate(db, socket, message.role, message.token);
-            for (const previous of connections) {
-              if (connection.role === 'agent' && previous.deviceId === connection.deviceId) {
-                previous.socket.close(1008, 'Workstation reconnected');
+            connection = authenticate(db, socket, message.role, message.token, message.instance);
+            if (connection.role === 'agent') {
+              const shares = [...connections].filter(item => item.deviceId === connection?.deviceId && item.socket.readyState === 1);
+              // The same process reconnecting replaces its stale connection. Other
+              // processes on that workstation keep sharing their own sessions.
+              for (const previous of shares) {
+                if (previous.instance === connection.instance) previous.socket.close(1008, 'Workstation reconnected');
+              }
+              if (shares.filter(item => item.instance !== connection?.instance).length >= maxSharesPerWorkstation) {
+                connection = undefined;
+                socket.close(1008, 'Too many sessions shared from this workstation');
+                return;
               }
             }
             connections.add(connection);
