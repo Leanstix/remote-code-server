@@ -6,7 +6,7 @@ import type { Source, WindowFrame } from './protocol.js';
 
 export type Connection = {
   socket: WebSocket; token: string; userId: string; role: 'agent' | 'client';
-  deviceId?: string; name?: string; sources: Source[]; screens: Map<string, string>;
+  deviceId?: string; name?: string; instance?: string; sources: Source[]; screens: Map<string, string>;
   frames: Map<string, WindowFrame>;
   subscription?: { deviceId: string; sourceId: string };
 };
@@ -24,10 +24,11 @@ export function authorized(db: Store, connection: Connection) {
   } catch { return false; }
 }
 
-export function authenticate(db: Store, socket: WebSocket, role: 'agent' | 'client', token: string): Connection {
+export function authenticate(db: Store, socket: WebSocket, role: 'agent' | 'client', token: string,
+  instance?: string): Connection {
   const base = { socket, token, role, sources: [], screens: new Map<string, string>(), frames: new Map<string, WindowFrame>() };
   if (role === 'client') return { ...base, userId: sessionFor(db, token).id };
   const device = deviceFor(db, token);
   if (!device) throw new Error('Unknown workstation');
-  return { ...base, userId: device.user_id, deviceId: device.id, name: device.name };
+  return { ...base, userId: device.user_id, deviceId: device.id, name: device.name, instance };
 }

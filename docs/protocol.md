@@ -6,6 +6,8 @@ To pair, the agent sends `{ "name": "Office" }` to `POST /v1/pairings`. The resp
 
 Connect to `/v1/connect` over WebSocket. Send `{ "type": "auth", "role": "agent" | "client", "token": "..." }` as the first frame. Use the device credential for agents and an account session for clients. Hosted deployments require HTTPS and WSS. Credentials stay out of URLs.
 
+Agents add an optional `instance` to `auth`: a random identifier that stays the same for the lifetime of one sharing process. A workstation can keep up to 16 sharing processes connected, each advertising its own sources with unique IDs. Reconnecting with the same `instance` replaces that process's previous connection only. Agents that omit `instance` replace each other.
+
 Agents publish a complete list with `{ "type": "sources", "sources": [{ "id": "...", "name": "...", "kind": "terminal", "interactive": true }] }`. Advertise only sources explicitly selected on the workstation. A source can also have kind `window` and send the image messages documented below.
 
 Clients receive `sources` messages containing their online workstations and sources, then send `{ "type": "subscribe", "deviceId": "...", "sourceId": "..." }`. Agents send `{ "type": "screen", "sourceId": "...", "text": "..." }`. Terminal screens are current text snapshots. The relay keeps only the most recent snapshot in memory.
