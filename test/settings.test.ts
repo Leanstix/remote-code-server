@@ -10,14 +10,14 @@ import { readSettings } from '../src/settings.js';
 test('SETTINGS defaults to a loopback listener and the local data directory', () => {
   for (const env of [{}, { HOST: '', PORT: ' ', DATABASE_PATH: '', ALLOWED_ORIGINS: '' }]) {
     assert.deepEqual(readSettings(env), { host: '127.0.0.1', port: 3001,
-      databasePath: 'data/remote-code.sqlite', allowedOrigins: [] });
+      databasePath: 'data/remote-code.sqlite', allowedOrigins: [], trustProxy: false });
   }
 });
 
 test('SETTINGS reads explicit values and ignores blank origins', () => {
   assert.deepEqual(readSettings({ HOST: '0.0.0.0', PORT: '8080', DATABASE_PATH: '/srv/state.sqlite',
     ALLOWED_ORIGINS: ' https://a.example, ,https://b.example ' }), { host: '0.0.0.0', port: 8080,
-    databasePath: '/srv/state.sqlite', allowedOrigins: ['https://a.example', 'https://b.example'] });
+    databasePath: '/srv/state.sqlite', allowedOrigins: ['https://a.example', 'https://b.example'], trustProxy: false });
 });
 
 for (const port of ['abc', '-1', '65536', '80.5', 'NaN']) {
@@ -25,6 +25,13 @@ for (const port of ['abc', '-1', '65536', '80.5', 'NaN']) {
 }
 for (const port of ['0', '65535']) {
   test(`SETTINGS accepts boundary port ${port}`, () => { assert.equal(readSettings({ PORT: port }).port, Number(port)); });
+}
+
+for (const [value, expected] of [['loopback', ['loopback']], ['10.0.0.0/8, ::1', ['10.0.0.0/8', '::1']]] as const) {
+  test(`SETTINGS accepts trusted proxy ${value}`, () => { assert.deepEqual(readSettings({ TRUST_PROXY: value }).trustProxy, expected); });
+}
+for (const value of ['true', '1', 'proxy.example', '10.0.0.0/33', '10.0.0.0/8/1', '::1/129', '-1']) {
+  test(`SETTINGS rejects ambiguous trusted proxy ${value}`, () => { assert.throws(() => readSettings({ TRUST_PROXY: value }), /TRUST_PROXY must be/); });
 }
 
 async function start(env: Record<string, string>) {

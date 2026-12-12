@@ -6,8 +6,9 @@ import { registerPairing } from './pairing.js';
 import { registerRelay } from './relay.js';
 import cors from '@fastify/cors';
 
-export function createApp(options: { databasePath?: string; allowedOrigins?: string[] } = {}) {
-  const app = Fastify({ logger: false, bodyLimit: 32_768 });
+export function createApp(options: { databasePath?: string; allowedOrigins?: string[];
+  trustProxy?: false | string[] } = {}) {
+  const app = Fastify({ logger: false, bodyLimit: 32_768, trustProxy: options.trustProxy ?? false });
   const db = openStore(options.databasePath ?? ':memory:');
   app.addHook('onClose', async () => db.close());
   app.register(async scope => {
