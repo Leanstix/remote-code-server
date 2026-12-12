@@ -1,11 +1,16 @@
 import { createApp } from './app.js';
-import { mkdirSync } from 'node:fs';
+import { prepareDatabaseDirectory, readSettings } from './settings.js';
 
-mkdirSync('data', { recursive: true, mode: 0o700 });
-const app = createApp({ databasePath: process.env.DATABASE_PATH ?? 'data/remote-code.sqlite',
-  allowedOrigins: process.env.ALLOWED_ORIGINS?.split(',').map(value => value.trim()).filter(Boolean) });
-await app.listen({ host: process.env.HOST ?? '127.0.0.1', port: Number(process.env.PORT ?? 3001) });
-console.log(`Remote Code server listening at ${app.listeningOrigin}`);
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => void app.close());
+try {
+  const { host, port, ...options } = readSettings(process.env);
+  prepareDatabaseDirectory(options.databasePath);
+  const app = createApp(options);
+  await app.listen({ host, port });
+  console.log(`Remote Code server listening at ${app.listeningOrigin}`);
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => void app.close());
+  }
+} catch (error) {
+  console.error(`Remote Code server could not start. ${(error as Error).message}`);
+  process.exitCode = 1;
 }
