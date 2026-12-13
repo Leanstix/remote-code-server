@@ -11,6 +11,8 @@ const key = z.enum(['Enter', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Tab', 'Sp
 export const sourceSchema = z.object({
   id, name: z.string().min(1).max(160),
   kind: z.enum(['terminal', 'window']), interactive: z.boolean(),
+  // Present when the workstation offers to stay unlocked while the window is shared.
+  keepUnlocked: z.boolean().optional(),
 });
 export type Source = z.infer<typeof sourceSchema>;
 export const frameSchema = z.object({
@@ -41,5 +43,6 @@ export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('drag'), requestId: id, frameId, button: button.default('left'),
     points: z.array(z.object({ x: coordinate, y: coordinate })).min(2).max(64),
     durationMs: z.number().int().min(100).max(3000).default(500) }),
+  z.object({ type: z.literal('keepUnlocked'), requestId: id, on: z.boolean() }),
   z.object({ type: z.literal('result'), requestId: id, ok: z.boolean(), error: z.string().max(200).optional() }),
 ]);

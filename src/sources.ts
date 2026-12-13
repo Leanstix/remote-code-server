@@ -97,19 +97,18 @@ export function createSources(connections: Set<Connection>, db: Store) {
         text: agent.screens.get(message.sourceId) ?? '' });
       return;
     }
-    if (message.type === 'input' || message.type === 'key' || message.type === 'pointer' || message.type === 'scroll' || message.type === 'drag') {
+    if (message.type === 'input' || message.type === 'key' || message.type === 'pointer' || message.type === 'scroll' || message.type === 'drag'
+      || message.type === 'keepUnlocked') {
       const agent = agentFor(connection);
       if (!agent) {
         send(connection.socket, { type: 'result', requestId: message.requestId, ok: false,
           error: 'The shared source closed. Nothing was sent.' });
         return;
       }
-      if (!agent.sources.some(source => source.id === connection.subscription?.sourceId && source.interactive)) {
-        throw new Error();
-      }
-      if (['pointer', 'scroll', 'drag'].includes(message.type) && !agent.sources.some(source => source.id === connection.subscription?.sourceId && source.kind === 'window')) {
-        throw new Error();
-      }
+      const source = agent.sources.find(source => source.id === connection.subscription?.sourceId);
+      if (!source?.interactive) throw new Error();
+      if (message.type === 'keepUnlocked' && source.keepUnlocked === undefined) throw new Error();
+      if (['pointer', 'scroll', 'drag'].includes(message.type) && source.kind !== 'window') throw new Error();
       if ([...pending.values()].filter(request => request.client === connection).length >= 16) throw new Error();
       const id = randomUUID();
       const timer = setTimeout(() => {

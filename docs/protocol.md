@@ -32,6 +32,12 @@ A client sends `pointer` with `requestId`, the displayed `frameId`, normalized `
 
 The existing `input` and `key` messages also apply to interactive windows. A window text input can set `enter: false` to type without submission. An acknowledgment confirms delivery to the application input system. The application determines how to process that input.
 
+## Keeping the workstation unlocked
+
+A locked workstation refuses window input. An agent that can prevent automatic locking adds `keepUnlocked` to its window source: the current state, `false` unless the owner chose otherwise. Sources without the field do not offer the choice.
+
+A client changes it with `{ "type": "keepUnlocked", "requestId": "...", "on": true }`, which follows the same subscription, interactive-access, and acknowledgment rules as input. The agent answers with a `result` and publishes its sources again with the new state, so every client shows it. The state belongs to one sharing process and ends with it. It only prevents locking after inactivity. It never unlocks a workstation, changes its settings, or stops someone from locking it. Clients should say that anyone at the workstation can use it in the meantime.
+
 ## Scrolling, dragging, and multiline text
 
 Interactive windows accept `scroll` with `requestId`, `frameId`, normalized `x`/`y`, and signed integer `deltaX`/`deltaY` steps. Each axis is bounded to −20 through 20, and at least one must be nonzero. Positive values scroll right or down inside the application.
