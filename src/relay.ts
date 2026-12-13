@@ -7,6 +7,10 @@ import type { Store } from './store.js';
 import { createSources } from './sources.js';
 
 const maxSharesPerWorkstation = 16;
+// Typing live sends many small messages. Everything else is large or reaches every client, so it stays tightly limited.
+const maxMessages = 400, maxUpdates = 100;
+const small = new Set(['input', 'key', 'pointer', 'scroll', 'drag', 'result', 'ping']);
+const inputInterval = 50;
 
 export function registerRelay(app: FastifyInstance, db: Store) {
   const connections = new Set<Connection>();
@@ -17,7 +21,7 @@ export function registerRelay(app: FastifyInstance, db: Store) {
       let connection: Connection | undefined;
       let alive = true;
       let windowStart = Date.now();
-      let frames = 0;
+      let messages = 0, updates = 0;
       const timeout = setTimeout(() => socket.close(1013, 'Authentication timed out'), 5000);
       const heartbeat = setInterval(() => {
         if (!alive || (connection && !authorized(db, connection))) {
@@ -30,9 +34,10 @@ export function registerRelay(app: FastifyInstance, db: Store) {
       socket.on('pong', () => { alive = true; });
       socket.on('message', raw => {
         try {
-          if (Date.now() - windowStart > 10_000) { frames = 0; windowStart = Date.now(); }
-          if (++frames > 100) throw new Error('Too many messages');
+          if (Date.now() - windowStart > 10_000) { messages = updates = 0; windowStart = Date.now(); }
+          if (++messages > maxMessages) throw new Error('Too many messages');
           const message = messageSchema.parse(JSON.parse(raw.toString()));
+          if (!small.has(message.type) && ++updates > maxUpdates) throw new Error('Too many updates');
           if (!connection) {
             if (message.type !== 'auth') throw new Error('Authenticate first');
             connection = authenticate(db, socket, message.role, message.token, message.instance);
@@ -51,7 +56,7 @@ export function registerRelay(app: FastifyInstance, db: Store) {
             }
             connections.add(connection);
             clearTimeout(timeout);
-            send(socket, { type: 'ready', protocolVersion: 1, heartbeat: true });
+            send(socket, { type: 'ready', protocolVersion: 1, heartbeat: true, inputInterval });
             sources.publish();
             return;
           }

@@ -20,7 +20,7 @@ test('HEARTBEAT support is advertised after authentication', async () => {
   try {
     const peer = await f.peer();
     peer.send({ type: 'auth', role: 'client', token: f.account.token });
-    assert.deepEqual(await peer.next('ready'), { type: 'ready', protocolVersion: 1, heartbeat: true });
+    assert.deepEqual(await peer.next('ready'), { type: 'ready', protocolVersion: 1, heartbeat: true, inputInterval: 50 });
   } finally { await f.close(); }
 });
 
@@ -48,7 +48,7 @@ test('HEARTBEAT pings count toward the message limit', async () => {
   const f = await relayFixture();
   try {
     const peer = await f.peer('client', f.account.token);
-    for (let index = 0; index < 101; index++) peer.send({ type: 'ping' });
+    for (let index = 0; index < 400; index++) peer.send({ type: 'ping' });
     assert.equal((await peer.closed)[0], 1008);
   } finally { await f.close(); }
 });

@@ -16,7 +16,9 @@ Clients send `{ "type": "input", "requestId": "unique-id", "text": "...", "enter
 
 Source removal or agent disconnection emits `source.closed` to subscribed clients and an updated source list. Subscribing to a source that is missing, already closed, or owned by another account also returns `source.closed` and keeps the connection open. Input without an available source returns `ok: false` and is never queued. Device revocation closes the agent connection. Authorization is checked throughout each connection. The relay must never forward between different owners.
 
-The server answers `{ "type": "ready", "protocolVersion": 1, "heartbeat": true }` after authentication. When `heartbeat` is true, agents and clients may send `{ "type": "ping" }` and receive `{ "type": "pong" }`. A peer that hears nothing between two pings should treat the link as dead and reconnect: a phone changing networks or a workstation waking from sleep otherwise keeps a socket that looks open but delivers nothing. Peers must not send `ping` to a server that does not advertise `heartbeat`.
+The server answers `{ "type": "ready", "protocolVersion": 1, "heartbeat": true, "inputInterval": 50 }` after authentication. When `heartbeat` is true, agents and clients may send `{ "type": "ping" }` and receive `{ "type": "pong" }`. A peer that hears nothing between two pings should treat the link as dead and reconnect: a phone changing networks or a workstation waking from sleep otherwise keeps a socket that looks open but delivers nothing. Peers must not send `ping` to a server that does not advertise `heartbeat`.
+
+`inputInterval` is the shortest time in milliseconds a client should leave between input messages. Clients use 200 when it is absent. A connection may send 400 messages in ten seconds, of which at most 100 may be anything other than input, `result` or `ping`; exceeding either closes it with 1008.
 
 Close code 1008 means the credential or message was rejected; peers must not retry automatically. Code 1013 (slow connection or authentication deadline), 1011 (server storage failure), and ordinary disconnects are temporary; peers reconnect and authenticate again.
 
