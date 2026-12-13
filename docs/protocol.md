@@ -2,7 +2,7 @@
 
 The HTTP API uses JSON and `Authorization: Bearer <account token>` for account routes. Register at `POST /v1/auth/register` and sign in at `POST /v1/auth/login` with an email and a password of at least 12 characters. Account tokens expire after seven days. Logout revokes the current token.
 
-To pair, the agent sends `{ "name": "Office" }` to `POST /v1/pairings`. The response contains a code, pairingToken, and expiry. A signed-in user confirms the code through `POST /v1/pairings/approve`. The agent polls `POST /v1/pairings/status` with its pairingToken. After approval, that token becomes the device credential. Pending requests expire in ten minutes. Credentials are hashed in SQLite.
+To pair, the agent sends `{ "name": "Office" }` to `POST /v1/pairings`. The response contains a code, pairingToken, and expiry. A signed-in user confirms the code through `POST /v1/pairings/approve`, optionally with a `name` for the computer that replaces the one the agent sent. The agent polls `POST /v1/pairings/status` with its pairingToken. After approval, that token becomes the device credential. Pending requests expire in ten minutes. Credentials are hashed in SQLite.
 
 Connect to `/v1/connect` over WebSocket. Send `{ "type": "auth", "role": "agent" | "client", "token": "..." }` as the first frame. Use the device credential for agents and an account session for clients. Hosted deployments require HTTPS and WSS. Credentials stay out of URLs.
 
@@ -18,11 +18,23 @@ Source removal or agent disconnection emits `source.closed` to subscribed client
 
 The server answers `{ "type": "ready", "protocolVersion": 1, "heartbeat": true, "inputInterval": 50 }` after authentication. When `heartbeat` is true, agents and clients may send `{ "type": "ping" }` and receive `{ "type": "pong" }`. A peer that hears nothing between two pings should treat the link as dead and reconnect: a phone changing networks or a workstation waking from sleep otherwise keeps a socket that looks open but delivers nothing. Peers must not send `ping` to a server that does not advertise `heartbeat`.
 
+A server that supports more than the original messages lists them in `features` of `ready`: `devices`, `preview`, and `respond`, described below. Clients must not send those messages to a server that does not list them, because unknown messages close the connection with 1008.
+
 `inputInterval` is the shortest time in milliseconds a client should leave between input messages. Clients use 200 when it is absent. A connection may send 400 messages in ten seconds, of which at most 100 may be anything other than input, `result` or `ping`; exceeding either closes it with 1008.
 
 Close code 1008 means the credential or message was rejected; peers must not retry automatically. Code 1013 (slow connection or authentication deadline), 1011 (server storage failure), and ordinary disconnects are temporary; peers reconnect and authenticate again.
 
 Clients can send a `key` message with `requestId` and one of `Enter`, `Escape`, `Up`, `Down`, `Left`, `Right`, `Tab`, `Space`, or `C-c`, plus `Backspace`, `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, F1–F12, A–Z, and 0–9. An optional `modifiers` array accepts `Control`, `Alt`, `Shift`, `Meta`, and `Primary`. `Primary` resolves to Command on macOS application windows and Control on Windows, Linux, and tmux. `C-c` always sends Control+C. These follow the same subscription, interactive-access, and acknowledgment rules as text input.
+
+## Computers
+
+`GET /v1/devices` returns `{ "devices": [{ "id": "...", "name": "...", "online": true, "lastSeen": 1765632000000 }] }`. A computer is online while at least one of its agent connections is open. `lastSeen` is a time in milliseconds, or `null` when it has never connected. An agent may stay connected with an empty source list, which makes the computer show as online without sharing anything. `PATCH /v1/devices/:id` with `{ "name": "..." }` renames a computer, and `DELETE /v1/devices/:id` revokes it.
+
+With the `devices` feature, a client sends `{ "type": "watch" }` once after `ready`. The server answers with `{ "type": "devices", "devices": [...] }` in the same shape, and sends it again whenever a computer of that account connects, disconnects, is renamed, added, or removed.
+
+## Previews
+
+With the `preview` feature, a client sends `{ "type": "preview", "deviceId": "...", "sourceId": "..." }` to see what a source shows without subscribing to it. The server answers once with `{ "type": "preview", "deviceId": "...", "sourceId": "...", "jpeg": "..." }` for a window or `"text"` for a terminal or conversation, taken from the latest screen it holds. Text is the last 1,000 characters, or the last thing said in a conversation, and is empty when there is no screen yet. Nothing is answered for a source that is gone or belongs to another account.
 
 ## Application window images
 
@@ -51,3 +63,11 @@ Text supports up to 8000 characters including newlines and tabs. The agent norma
 A project-level chat source advertises `aiWorkspace: true`. Its `screen` can include a bounded `sessions` array of `{provider: "codex" | "claude", id, name}`. The latest complete catalog is cached with its text and restored on subscription. Clients send `/new <provider>`, `/open <provider> <session-id>`, `/refresh`, or `/close <source-id>` as complete `input` messages to that workspace. The agent validates existing IDs against the shared project; arbitrary project paths and executables are not accepted.
 
 Opened chat sources advertise `workspaceId`, `provider`, and `sessionId`. The agent publishes the updated source list before acknowledging an open request with `openedSourceId`. The relay accepts that target only when it belongs to the requested workspace on the same agent connection. Clients switch only after a matching success acknowledgment and an authoritative source-list entry matching the workspace and device. Creation requests with unknown delivery are never replayed automatically.
+
+## Conversations
+
+A chat source may report `status`, either `working` or `ready`, and up to five `waiting` items: things the assistant cannot continue without. A waiting item is `{ id, kind: "approval", title, detail? }` or `{ id, kind: "question", title, questions: [{ id, question, options, many? }] }`. A question without options expects free text. `many` allows several answers. Items disappear from the source list once they are settled, wherever that happened.
+
+Its `screen` may carry `messages` next to `text`: the same conversation split into `{ who: "you" | "assistant" | "step", text, detail? }`, at most 400 entries. A step is something the assistant did, with its output or change in `detail`. Clients that do not know `messages` show `text`.
+
+With the `respond` feature, a client settles a waiting item without subscribing: `{ "type": "respond", "requestId", "deviceId", "sourceId", "waitingId", "reply" }`. The reply is `"approve"` or `"decline"` for an approval, or an object with a list of answers for each question ID. It needs an interactive source of the client's account and is acknowledged with `result` like other input. An item that was already settled returns `ok: false`.

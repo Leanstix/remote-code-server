@@ -4,13 +4,17 @@ This is the shared test catalogue for the five Remote Code repositories. It cove
 
 No finite suite proves every OS, application, or network condition works. **Automated** below means executable regression coverage exists. **Manual / pending** means a reproducible acceptance case has been specified but is not reported as passing. A phone-sized Chromium run is browser coverage, not native Android runtime coverage. Extension command mocks are not a real VS Code extension host.
 
+## Verification recorded on 2026-12-13 (redesign, named computers, waiting items)
+
+Local Linux checks: **156 server, 209 agent, 218 browser (109 cases on desktop and phone viewports), 164 Android and 40 extension tests passed**. One agent test was skipped (isolated X11) and the two `AGENT-HICCUP` cases failed, as they did before this change. The VSIX and the Android Hermes export built, and the workspace scenario below passed. The Android screens were also reviewed as screenshots rendered with React Native for Web, which is not Android. No APK was built, no phone or emulator was used, and the native Windows, macOS, X11 and Wayland workflows were not run.
+
 ## Verification recorded on 2026-12-12 (unattended reliability)
 
 Local Linux checks passed: **141 server, 179 agent, 108 browser (54 cases on desktop and phone viewports), 117 Android, 23 extension, 7 installer, and 10 Wayland Python tests**. The agent's optional isolated-X11 capture test was skipped. The VSIX and Android Hermes export built. The workspace scenario below also passed. Native Windows, macOS, X11 and Wayland workflows were **not** run for this change, and no physical phone was used; the manual cases remain pending.
 
 ## Workspace scenario
 
-`npm run test:workspace` in the server repository mocks nothing. It starts this server, the built agent CLI, a private tmux server and a phone-sized Chromium, then checks: account creation and pairing; two sessions shared at once from one workstation; follow-ups reaching only the selected terminal; recovery after the server is killed and restarted; recovery after the server freezes without closing connections; stopping one share without affecting the other; and immediate loss of access on revocation. It needs the agent and web repositories beside the server with dependencies installed, plus tmux and Chromium.
+`npm run test:workspace` in the server repository mocks nothing. It starts this server, the built agent CLI, a private tmux server and a phone-sized Chromium, then checks: account creation and connecting a named computer; that computer seen online without sharing, renamed, and seen going offline; two sessions shared at once from one workstation; follow-ups reaching only the selected terminal; recovery after the server is killed and restarted; recovery after the server freezes without closing connections; stopping one share without affecting the other; and immediate loss of access on revocation. It needs the agent and web repositories beside the server with dependencies installed, plus tmux and Chromium.
 
 ## Verification recorded for the native desktop change
 

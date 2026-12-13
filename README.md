@@ -2,13 +2,9 @@
 
 Remote Code is a developer tool for monitoring and interacting with explicitly shared workstation applications and terminal sessions from an Android phone.
 
-## Planned scope
-
-Authentication, device pairing and revocation, source authorization, and a WebSocket relay for terminal output and selected application-window images. The service can run on a developer-owned host. Higher-frame-rate video transport remains planned.
-
 ## Status
 
-Working development backend with persistent SQLite accounts, revocable sessions, browser-approved pairing, workstation revocation, and an authenticated WebSocket relay. The relay isolates account owners and forwards explicitly shared sources, text screens, bounded JPEG window images, scaled pointer actions, navigation keys, and acknowledged input.
+Working backend with persistent SQLite accounts, revocable sessions, browser-approved pairing, named computers with their online state, and an authenticated WebSocket relay. The relay isolates account owners and forwards explicitly shared sources, text screens, bounded JPEG window images, scaled pointer actions, navigation keys, and acknowledged input.
 
 ## Run locally
 
@@ -37,7 +33,7 @@ Rate limits apply per client address. Behind a reverse proxy, set `TRUST_PROXY` 
 
 The relay processes terminal content in plaintext in server memory. TLS protects transport when HTTPS/WSS is configured. The latest terminal screen or window image is kept in memory for each live source. Window images are forwarded only to an authorized client subscribed to that source. View-only sources reject input. Durable transcript history and end-to-end encryption are pending.
 
-The current relay runs as one process. Multi-instance routing, password recovery, email verification, and dedicated assistant integrations remain planned. The workstation must stay awake and connected. See [the connection protocol](docs/protocol.md).
+The current relay runs as one process. Multi-instance routing, password recovery, email verification, and higher-frame-rate video remain planned. The workstation must stay awake and connected. See [the connection protocol](docs/protocol.md).
 
 ## Operational tests
 
