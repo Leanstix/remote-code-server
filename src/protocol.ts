@@ -13,6 +13,8 @@ export const sourceSchema = z.object({
   kind: z.enum(['terminal', 'window', 'chat']), interactive: z.boolean(),
   // Present when the workstation offers to stay unlocked while the window is shared.
   keepUnlocked: z.boolean().optional(),
+  aiWorkspace: z.boolean().optional(), workspaceId: id.optional(),
+  provider: z.enum(['codex', 'claude']).optional(), sessionId: id.optional(),
 });
 export type Source = z.infer<typeof sourceSchema>;
 export const frameSchema = z.object({
@@ -22,13 +24,16 @@ export const frameSchema = z.object({
   jpeg: z.string().max(1_000_000).regex(/^\/9j\/[A-Za-z0-9+/]*={0,2}$/),
 });
 export type WindowFrame = z.infer<typeof frameSchema>;
+export const screenSchema = z.object({ type: z.literal('screen'), sourceId: id, text: z.string().max(65_536),
+  sessions: z.array(z.object({ provider: z.enum(['codex', 'claude']), id, name: z.string().min(1).max(160) })).max(256).optional() });
+export type Screen = z.infer<typeof screenSchema>;
 
 export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('auth'), role: z.enum(['agent', 'client']), token: z.string().max(256),
     instance: id.optional() }),
   z.object({ type: z.literal('ping') }),
   z.object({ type: z.literal('sources'), sources: z.array(sourceSchema).max(32) }),
-  z.object({ type: z.literal('screen'), sourceId: id, text: z.string().max(65_536) }),
+  screenSchema,
   frameSchema,
   z.object({ type: z.literal('subscribe'), deviceId: id, sourceId: id }),
   z.object({ type: z.literal('input'), requestId: id, text: z.string().min(1).max(8_000), enter: z.boolean() }),
@@ -44,5 +49,5 @@ export const messageSchema = z.discriminatedUnion('type', [
     points: z.array(z.object({ x: coordinate, y: coordinate })).min(2).max(64),
     durationMs: z.number().int().min(100).max(3000).default(500) }),
   z.object({ type: z.literal('keepUnlocked'), requestId: id, on: z.boolean() }),
-  z.object({ type: z.literal('result'), requestId: id, ok: z.boolean(), error: z.string().max(200).optional() }),
+  z.object({ type: z.literal('result'), requestId: id, ok: z.boolean(), error: z.string().max(200).optional(), openedSourceId: id.optional() }),
 ]);

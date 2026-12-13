@@ -7,7 +7,7 @@ import type { Store } from './store.js';
 type Message = z.infer<typeof messageSchema>;
 
 export function createSources(connections: Set<Connection>, db: Store) {
-  const pending = new Map<string, { agent: Connection; client: Connection; requestId: string;
+  const pending = new Map<string, { agent: Connection; client: Connection; requestId: string; sourceId: string;
     timer: ReturnType<typeof setTimeout> }>();
   const active = () => [...connections].filter(item => item.socket.readyState === 1 && authorized(db, item));
   // One workstation can run several sharing processes, so the source picks the connection.
@@ -60,7 +60,10 @@ export function createSources(connections: Set<Connection>, db: Store) {
       if (message.type === 'screen' || message.type === 'frame') {
         if (!connection.sources.some(source => source.id === message.sourceId && (message.type === 'frame' ? source.kind === 'window' : source.kind !== 'window'))) throw new Error();
         if (message.type === 'frame') connection.frames.set(message.sourceId, message);
-        else connection.screens.set(message.sourceId, message.text);
+        else {
+          if (message.sessions && !connection.sources.some(source => source.id === message.sourceId && source.aiWorkspace)) throw new Error();
+          connection.screens.set(message.sourceId, message);
+        }
         for (const client of active()) {
           if (client.userId === connection.userId && client.subscription?.deviceId === connection.deviceId
             && client.subscription?.sourceId === message.sourceId && client.socket.bufferedAmount < 256_000) {
@@ -74,7 +77,11 @@ export function createSources(connections: Set<Connection>, db: Store) {
         if (request?.agent !== connection) return;
         clearTimeout(request.timer);
         pending.delete(message.requestId);
-        if (authorized(db, request.client)) send(request.client.socket, { ...message, requestId: request.requestId });
+        if (authorized(db, request.client)) {
+          if (message.openedSourceId && !connection.sources.some(source => source.id === message.openedSourceId && source.workspaceId === request.sourceId)) {
+            send(request.client.socket, { type: 'result', requestId: request.requestId, ok: false, error: 'The opened conversation is unavailable.' });
+          } else send(request.client.socket, { ...message, requestId: request.requestId });
+        }
         return;
       }
       throw new Error();
@@ -92,8 +99,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
       send(connection.socket, { type: 'subscribed', ...connection.subscription });
       const frame = agent.frames.get(message.sourceId);
       if (frame) send(connection.socket, frame);
-      else send(connection.socket, { type: 'screen', sourceId: message.sourceId,
-        text: agent.screens.get(message.sourceId) ?? '' });
+      else send(connection.socket, agent.screens.get(message.sourceId) ?? { type: 'screen', sourceId: message.sourceId, text: '' });
       return;
     }
     if (message.type === 'input' || message.type === 'key' || message.type === 'pointer' || message.type === 'scroll' || message.type === 'drag'
@@ -115,7 +121,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
         send(connection.socket, { type: 'result', requestId: message.requestId, ok: false,
           error: 'Delivery is unknown. Check the shared source before sending again.' });
       }, 30_000);
-      pending.set(id, { agent, client: connection, requestId: message.requestId, timer });
+      pending.set(id, { agent, client: connection, requestId: message.requestId, sourceId: connection.subscription!.sourceId, timer });
       send(agent.socket, { ...message, requestId: id, sourceId: connection.subscription!.sourceId });
       return;
     }
