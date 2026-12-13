@@ -29,3 +29,30 @@ test('AI transcripts and follow-ups are routed only to the selected owner and su
     assert.equal(foreign.messages.some(message => message.type === 'screen'), false);
   } finally { await f.close(); }
 });
+
+test('workspace catalogs and new-conversation results survive subscription and remain account scoped', async()=>{
+ const f=await relayFixture();
+ try{
+  const device=await f.device();const agent=await f.peer('agent',device.token);
+  const client=await f.peer('client',f.account.token);const foreign=await f.peer('client',f.foreign.token);
+  const workspace={id:'workspace',name:'Project AI',kind:'chat',interactive:true,aiWorkspace:true};
+  agent.send({type:'sources',sources:[workspace]});
+  await client.next('sources',m=>m.sources[0]?.aiWorkspace);
+  const catalog={type:'screen',sourceId:workspace.id,text:'Choose a conversation',sessions:[{provider:'claude',id:'old',name:'Previous task'}]};
+  agent.send(catalog);
+  client.send({type:'subscribe',deviceId:device.id,sourceId:workspace.id});
+  await client.next('subscribed');assert.deepEqual((await client.next('screen',m=>!!m.sessions)).sessions,catalog.sessions);
+  client.send({type:'input',requestId:'create',text:'/new claude',enter:true});
+  const input=await agent.next('input');assert.equal(input.sourceId,workspace.id);
+  const child={id:'new-chat',name:'Claude Code',kind:'chat',interactive:true,workspaceId:workspace.id,provider:'claude',sessionId:'new-session'};
+  agent.send({type:'sources',sources:[workspace,child]});
+  agent.send({type:'result',requestId:input.requestId,ok:true,openedSourceId:child.id});
+  assert.equal((await client.next('result')).openedSourceId,child.id);
+  foreign.send({type:'subscribe',deviceId:device.id,sourceId:workspace.id});await foreign.next('source.closed');
+  assert.equal(foreign.messages.some(m=>m.sessions),false);
+  client.send({type:'input',requestId:'forged',text:'/new codex',enter:true});
+  const forged=await agent.next('input');
+  agent.send({type:'result',requestId:forged.requestId,ok:true,openedSourceId:'unrelated'});
+  assert.equal((await client.next('result')).ok,false);
+ }finally{await f.close();}
+});
