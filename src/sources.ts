@@ -49,7 +49,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
         if (siblings.some(item => item.sources.some(shared => message.sources.some(source => source.id === shared.id)))) throw new Error();
         connection.sources = message.sources;
         for (const id of connection.screens.keys()) {
-          if (!message.sources.some(source => source.id === id && source.kind === 'terminal')) connection.screens.delete(id);
+          if (!message.sources.some(source => source.id === id && source.kind !== 'window')) connection.screens.delete(id);
         }
         for (const id of connection.frames.keys()) {
           if (!message.sources.some(source => source.id === id && source.kind === 'window')) connection.frames.delete(id);
@@ -58,8 +58,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
         return;
       }
       if (message.type === 'screen' || message.type === 'frame') {
-        const kind = message.type === 'frame' ? 'window' : 'terminal';
-        if (!connection.sources.some(source => source.id === message.sourceId && source.kind === kind)) throw new Error();
+        if (!connection.sources.some(source => source.id === message.sourceId && (message.type === 'frame' ? source.kind === 'window' : source.kind !== 'window'))) throw new Error();
         if (message.type === 'frame') connection.frames.set(message.sourceId, message);
         else connection.screens.set(message.sourceId, message.text);
         for (const client of active()) {

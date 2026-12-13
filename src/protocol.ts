@@ -10,7 +10,7 @@ const key = z.enum(['Enter', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Tab', 'Sp
   ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789']);
 export const sourceSchema = z.object({
   id, name: z.string().min(1).max(160),
-  kind: z.enum(['terminal', 'window']), interactive: z.boolean(),
+  kind: z.enum(['terminal', 'window', 'chat']), interactive: z.boolean(),
   // Present when the workstation offers to stay unlocked while the window is shared.
   keepUnlocked: z.boolean().optional(),
 });
