@@ -10,7 +10,7 @@ function fixture() {
  const db=openStore(':memory:');
  db.prepare('INSERT INTO users VALUES (?,?,?)').run('owner','owner@example.com','routing fixture');
  db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(tokenHash('account-token'),'owner',Date.now()+60_000);
- db.prepare('INSERT INTO devices VALUES (?,?,?,?)').run('device','owner','Office',tokenHash('device-token'));
+ db.prepare('INSERT INTO devices (id,user_id,name,token_hash) VALUES (?,?,?,?)').run('device','owner','Office',tokenHash('device-token'));
  const connections=new Set<ReturnType<typeof authenticate>>();
  function connection(role:'agent'|'client'){
   const messages:any[]=[];const closes:any[]=[];

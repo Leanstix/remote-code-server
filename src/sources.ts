@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { messageSchema } from './protocol.js';
 import { authorized, send, type Connection } from './connections.js';
 import type { Store } from './store.js';
+import { devicesFor } from './pairing.js';
 
 type Message = z.infer<typeof messageSchema>;
 
@@ -11,13 +12,34 @@ export function createSources(connections: Set<Connection>, db: Store) {
     timer: ReturnType<typeof setTimeout> }>();
   const active = () => [...connections].filter(item => item.socket.readyState === 1 && authorized(db, item));
   // One workstation can run several sharing processes, so the source picks the connection.
-  const agentFor = (client: Connection) => active().find(item => item.role === 'agent'
-    && item.userId === client.userId && item.deviceId === client.subscription?.deviceId
-    && item.sources.some(source => source.id === client.subscription?.sourceId));
+  const agentOf = (client: Connection, target?: { deviceId: string; sourceId: string }) => active().find(item => item.role === 'agent'
+    && item.userId === client.userId && item.deviceId === target?.deviceId
+    && item.sources.some(source => source.id === target?.sourceId));
+  const agentFor = (client: Connection) => agentOf(client, client.subscription);
+
+  function forward(client: Connection, agent: Connection, sourceId: string, requestId: string, message: object) {
+    if ([...pending.values()].filter(request => request.client === client).length >= 16) throw new Error();
+    const id = randomUUID();
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      send(client.socket, { type: 'result', requestId, ok: false,
+        error: 'Delivery is unknown. Check the shared source before sending again.' });
+    }, 30_000);
+    pending.set(id, { agent, client, requestId, sourceId, timer });
+    send(agent.socket, { ...message, requestId: id, sourceId });
+  }
+
+  const isOnline = (deviceId: string) => active().some(item => item.role === 'agent' && item.deviceId === deviceId);
 
   function publish() {
     const online = active();
     for (const client of online.filter(item => item.role === 'client')) {
+      if (client.watching) {
+        const connected = new Set(online.filter(item => item.role === 'agent').map(item => item.deviceId));
+        const devices = devicesFor(db, client.userId, id => connected.has(id));
+        const snapshot = JSON.stringify(devices);
+        if (snapshot !== client.devices) { client.devices = snapshot; send(client.socket, { type: 'devices', devices }); }
+      }
       const sources = online.filter(item => item.role === 'agent' && item.userId === client.userId)
         .flatMap(agent => agent.sources.map(source => ({ ...source, deviceId: agent.deviceId, deviceName: agent.name })));
       send(client.socket, { type: 'sources', sources });
@@ -86,6 +108,22 @@ export function createSources(connections: Set<Connection>, db: Store) {
       }
       throw new Error();
     }
+    if (message.type === 'watch') {
+      connection.watching = true;
+      publish();
+      return;
+    }
+    if (message.type === 'preview') {
+      const agent = agentOf(connection, message);
+      if (!agent) return;
+      const screen = agent.screens.get(message.sourceId);
+      const said = screen?.messages?.filter(item => item.who !== 'step').at(-1)?.text;
+      const frame = agent.frames.get(message.sourceId);
+      // The end of a terminal is what changed last. Trailing blank rows would hide it.
+      send(connection.socket, { type: 'preview', deviceId: message.deviceId, sourceId: message.sourceId,
+        ...(frame ? { jpeg: frame.jpeg } : { text: (said ?? screen?.text ?? '').trimEnd().slice(-1_000) }) });
+      return;
+    }
     if (message.type === 'subscribe') {
       connection.subscription = { deviceId: message.deviceId, sourceId: message.sourceId };
       const agent = agentFor(connection);
@@ -102,6 +140,21 @@ export function createSources(connections: Set<Connection>, db: Store) {
       else send(connection.socket, agent.screens.get(message.sourceId) ?? { type: 'screen', sourceId: message.sourceId, text: '' });
       return;
     }
+    if (message.type === 'respond') {
+      const agent = agentOf(connection, message);
+      const source = agent?.sources.find(source => source.id === message.sourceId);
+      const refuse = (error: string) => send(connection.socket, { type: 'result', requestId: message.requestId, ok: false, error });
+      const waiting = source?.waiting?.find(item => item.id === message.waitingId);
+      if (!agent || !waiting) { refuse('That was already answered, or the conversation closed.'); return; }
+      if (!source?.interactive) throw new Error();
+      const reply = message.reply;
+      if ((typeof reply === 'string') !== (waiting.kind === 'approval')) throw new Error();
+      const text = typeof reply === 'string' ? `/${reply} ${waiting.id}` : `/answer ${waiting.id} ${JSON.stringify(reply)}`;
+      if (text.length > 8_000) { refuse('That answer is too long.'); return; }
+      // Every agent already accepts these commands as ordinary messages.
+      forward(connection, agent, message.sourceId, message.requestId, { type: 'input', text, enter: true });
+      return;
+    }
     if (message.type === 'input' || message.type === 'key' || message.type === 'pointer' || message.type === 'scroll' || message.type === 'drag'
       || message.type === 'keepUnlocked') {
       const agent = agentFor(connection);
@@ -114,18 +167,10 @@ export function createSources(connections: Set<Connection>, db: Store) {
       if (!source?.interactive) throw new Error();
       if (message.type === 'keepUnlocked' && source.keepUnlocked === undefined) throw new Error();
       if (['pointer', 'scroll', 'drag'].includes(message.type) && source.kind !== 'window') throw new Error();
-      if ([...pending.values()].filter(request => request.client === connection).length >= 16) throw new Error();
-      const id = randomUUID();
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        send(connection.socket, { type: 'result', requestId: message.requestId, ok: false,
-          error: 'Delivery is unknown. Check the shared source before sending again.' });
-      }, 30_000);
-      pending.set(id, { agent, client: connection, requestId: message.requestId, sourceId: connection.subscription!.sourceId, timer });
-      send(agent.socket, { ...message, requestId: id, sourceId: connection.subscription!.sourceId });
+      forward(connection, agent, connection.subscription!.sourceId, message.requestId, message);
       return;
     }
     throw new Error();
   }
-  return { handle, publish, forget };
+  return { handle, publish, forget, isOnline };
 }

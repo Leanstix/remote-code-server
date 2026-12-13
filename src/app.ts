@@ -19,7 +19,7 @@ export function createApp(options: { databasePath?: string; allowedOrigins?: str
   });
   app.register(async scope => {
     await scope.register(rateLimit, { max: 60, timeWindow: '1 minute' });
-    await scope.register(cors, { origin: options.allowedOrigins ?? [], methods: ['GET', 'POST', 'DELETE'],
+    await scope.register(cors, { origin: options.allowedOrigins ?? [], methods: ['GET', 'POST', 'PATCH', 'DELETE'],
       allowedHeaders: ['Authorization', 'Content-Type'] });
     registerAuth(scope, db);
     registerPairing(scope, db);

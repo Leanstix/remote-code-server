@@ -8,6 +8,13 @@ const modifier = z.enum(['Control', 'Alt', 'Shift', 'Meta', 'Primary']);
 const key = z.enum(['Enter', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Tab', 'Space', 'C-c',
   'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown',
   ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789']);
+// Something an assistant is waiting for its owner to decide.
+const waitingSchema = z.object({
+  id: z.string().regex(/^\S{1,100}$/), kind: z.enum(['approval', 'question']), title: z.string().min(1).max(200),
+  detail: z.string().max(2_000).optional(),
+  questions: z.array(z.object({ id: z.string().min(1).max(500), question: z.string().min(1).max(500), many: z.boolean().optional(),
+    options: z.array(z.string().min(1).max(200)).max(8) })).min(1).max(6).optional(),
+});
 export const sourceSchema = z.object({
   id, name: z.string().min(1).max(160),
   kind: z.enum(['terminal', 'window', 'chat']), interactive: z.boolean(),
@@ -15,6 +22,7 @@ export const sourceSchema = z.object({
   keepUnlocked: z.boolean().optional(),
   aiWorkspace: z.boolean().optional(), workspaceId: id.optional(),
   provider: z.enum(['codex', 'claude']).optional(), sessionId: id.optional(),
+  status: z.enum(['working', 'ready']).optional(), waiting: z.array(waitingSchema).max(5).optional(),
 });
 export type Source = z.infer<typeof sourceSchema>;
 export const frameSchema = z.object({
@@ -25,7 +33,9 @@ export const frameSchema = z.object({
 });
 export type WindowFrame = z.infer<typeof frameSchema>;
 export const screenSchema = z.object({ type: z.literal('screen'), sourceId: id, text: z.string().max(65_536),
-  sessions: z.array(z.object({ provider: z.enum(['codex', 'claude']), id, name: z.string().min(1).max(160) })).max(256).optional() });
+  sessions: z.array(z.object({ provider: z.enum(['codex', 'claude']), id, name: z.string().min(1).max(160) })).max(256).optional(),
+  // The same conversation as `text`, split into who said what.
+  messages: z.array(z.object({ who: z.enum(['you', 'assistant', 'step']), text: z.string().max(20_000), detail: z.string().max(8_000).optional() })).max(400).optional() });
 export type Screen = z.infer<typeof screenSchema>;
 
 export const messageSchema = z.discriminatedUnion('type', [
@@ -36,6 +46,10 @@ export const messageSchema = z.discriminatedUnion('type', [
   screenSchema,
   frameSchema,
   z.object({ type: z.literal('subscribe'), deviceId: id, sourceId: id }),
+  z.object({ type: z.literal('watch') }),
+  z.object({ type: z.literal('preview'), deviceId: id, sourceId: id }),
+  z.object({ type: z.literal('respond'), requestId: id, deviceId: id, sourceId: id, waitingId: z.string().regex(/^\S{1,100}$/),
+    reply: z.union([z.enum(['approve', 'decline']), z.record(z.string().max(500), z.array(z.string().max(2_000)).min(1).max(8))]) }),
   z.object({ type: z.literal('input'), requestId: id, text: z.string().min(1).max(8_000), enter: z.boolean() }),
   z.object({ type: z.literal('key'), requestId: id,
     key, modifiers: z.array(modifier).max(5).optional() }),

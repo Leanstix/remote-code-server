@@ -9,6 +9,8 @@ export type Connection = {
   deviceId?: string; name?: string; instance?: string; sources: Source[]; screens: Map<string, Screen>;
   frames: Map<string, WindowFrame>;
   subscription?: { deviceId: string; sourceId: string };
+  // Clients that asked to follow their computers' names and online status, and what they were last told.
+  watching?: boolean; devices?: string;
 };
 
 export function send(socket: WebSocket, message: object) {

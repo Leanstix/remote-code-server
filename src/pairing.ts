@@ -11,6 +11,26 @@ export function deviceFor(db: Store, token: string) {
     .get(tokenHash(token)) as Device | undefined;
 }
 
+function deviceName(value: unknown) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (!name || name.length > 80) throw httpError(400, 'Choose a computer name with 1 to 80 characters');
+  return name;
+}
+
+// `lastSeen` is when the computer was last connected, or null if it never was.
+export function devicesFor(db: Store, userId: string, online: (deviceId: string) => boolean) {
+  const rows = db.prepare('SELECT id, name, last_seen FROM devices WHERE user_id = ? ORDER BY name COLLATE NOCASE, id')
+    .all(userId) as { id: string; name: string; last_seen: number | null }[];
+  return rows.map(row => ({ id: row.id, name: row.name, online: online(row.id), lastSeen: row.last_seen }));
+}
+
+export function renameDevice(db: Store, userId: string, id: string, value: unknown) {
+  const name = deviceName(value);
+  const { changes } = db.prepare('UPDATE devices SET name = ? WHERE id = ? AND user_id = ?').run(name, id, userId);
+  if (!changes) throw httpError(404, 'That computer is not connected to this account');
+  return name;
+}
+
 export function registerPairing(app: FastifyInstance, db: Store) {
   app.post('/v1/pairings', async (request, reply) => {
     const name = (request.body as { name?: unknown })?.name;
@@ -39,26 +59,22 @@ export function registerPairing(app: FastifyInstance, db: Store) {
 
   app.post('/v1/pairings/approve', async request => {
     const user = userFor(db, request);
-    const code = (request.body as { code?: unknown })?.code;
+    const { code, name: chosen } = (request.body ?? {}) as { code?: unknown; name?: unknown };
     if (typeof code !== 'string') throw httpError(400, 'Pairing code is required');
     const pairing = db.prepare('SELECT * FROM pairings WHERE code = ? AND expires > ?')
       .get(code.trim().toUpperCase(), Date.now()) as Pairing | undefined;
     if (!pairing) throw httpError(404, 'Pairing code is invalid or expired');
+    const name = chosen === undefined || chosen === '' ? pairing.name : deviceName(chosen);
     db.exec('BEGIN IMMEDIATE');
     try {
-      db.prepare('INSERT INTO devices VALUES (?, ?, ?, ?)')
-        .run(pairing.device_id, user.id, pairing.name, pairing.hash);
+      db.prepare('INSERT INTO devices (id, user_id, name, token_hash) VALUES (?, ?, ?, ?)')
+        .run(pairing.device_id, user.id, name, pairing.hash);
       db.prepare('DELETE FROM pairings WHERE hash = ?').run(pairing.hash);
       db.exec('COMMIT');
     } catch (error) {
       db.exec('ROLLBACK');
       throw error;
     }
-    return { device: { id: pairing.device_id, name: pairing.name } };
-  });
-
-  app.get('/v1/devices', async request => {
-    const user = userFor(db, request);
-    return { devices: db.prepare('SELECT id, name FROM devices WHERE user_id = ?').all(user.id) };
+    return { device: { id: pairing.device_id, name } };
   });
 }

@@ -17,13 +17,16 @@ export function openStore(path: string) {
     );
     CREATE TABLE IF NOT EXISTS devices (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
-      name TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL
+      name TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL, last_seen INTEGER
     );
     CREATE TABLE IF NOT EXISTS pairings (
       hash TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, device_id TEXT NOT NULL,
       name TEXT NOT NULL, expires INTEGER NOT NULL
     );
   `);
+  // Databases created before computers had an online status lack this column.
+  const columns = db.prepare('PRAGMA table_info(devices)').all() as { name: string }[];
+  if (!columns.some(column => column.name === 'last_seen')) db.exec('ALTER TABLE devices ADD COLUMN last_seen INTEGER');
   return db;
 }
 
