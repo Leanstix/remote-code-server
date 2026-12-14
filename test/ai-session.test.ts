@@ -56,3 +56,16 @@ test('workspace catalogs and new-conversation results survive subscription and r
   assert.equal((await client.next('result')).ok,false);
  }finally{await f.close();}
 });
+
+test('what an assistant uses and can be changed to reaches its owner, and malformed settings are refused', async () => {
+  const f = await relayFixture();
+  try {
+    const device = await f.device(), agent = await f.peer('agent', device.token), client = await f.peer('client', f.account.token);
+    const settings = [{ id: 'permissions', value: 'default', options: [{ value: 'default', label: 'Ask first', about: 'Asks before it changes files.' }, { value: 'auto', label: 'Auto' }] }, { id: 'model', options: [{ value: 'big', label: 'Big' }] }];
+    const source = { id: 'conversation', name: 'Claude', kind: 'chat', interactive: true, settings };
+    agent.send({ type: 'sources', sources: [source] });
+    assert.deepEqual((await client.next('sources', message => message.sources.length === 1)).sources[0].settings, settings);
+    const { sourceSchema } = await import('../src/protocol.js');
+    for (const wrong of [[{ id: 'sandbox', options: settings[0].options }], [{ id: 'model', options: [] }], [{ id: 'model', options: [{ value: 'x'.repeat(101), label: 'Long' }] }]]) assert.equal(sourceSchema.safeParse({ ...source, settings: wrong }).success, false);
+  } finally { await f.close(); }
+});

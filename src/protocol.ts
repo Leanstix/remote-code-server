@@ -19,6 +19,11 @@ const waitingSchema = z.object({
     about: z.array(z.object({ text: z.string().max(1_000).optional(), preview: z.string().max(4_000).optional() })).max(8).optional(),
   })).min(1).max(6).optional(),
 });
+// What an assistant uses, and what it can be changed to with `/set`.
+const settingSchema = z.object({
+  id: z.enum(['permissions', 'model', 'effort']), value: z.string().min(1).max(100).optional(),
+  options: z.array(z.object({ value: z.string().min(1).max(100), label: z.string().min(1).max(100), about: z.string().max(300).optional() })).min(1).max(40),
+});
 export const sourceSchema = z.object({
   id, name: z.string().min(1).max(160),
   kind: z.enum(['terminal', 'window', 'chat']), interactive: z.boolean(),
@@ -27,6 +32,7 @@ export const sourceSchema = z.object({
   aiWorkspace: z.boolean().optional(), workspaceId: id.optional(),
   provider: z.enum(['codex', 'claude']).optional(), sessionId: id.optional(),
   status: z.enum(['working', 'ready']).optional(), waiting: z.array(waitingSchema).max(5).optional(),
+  settings: z.array(settingSchema).max(3).optional(),
 });
 export type Source = z.infer<typeof sourceSchema>;
 export const frameSchema = z.object({
