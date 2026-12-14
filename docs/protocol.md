@@ -66,7 +66,7 @@ Opened chat sources advertise `workspaceId`, `provider`, and `sessionId`. The ag
 
 ## Conversations
 
-A chat source may report `status`, either `working` or `ready`, and up to five `waiting` items: things the assistant cannot continue without. A waiting item is `{ id, kind: "approval", title, detail? }` or `{ id, kind: "question", title, questions: [{ id, question, options, many? }] }`. A question without options expects free text. `many` allows several answers. Items disappear from the source list once they are settled, wherever that happened.
+A chat source may report `status`, either `working` or `ready`, and up to five `waiting` items: things the assistant cannot continue without. A waiting item is `{ id, kind: "approval", title, detail? }` or `{ id, kind: "question", title, questions: [{ id, question, options, many?, full?, about? }] }`. A question without options expects free text. `many` allows several answers. `question` holds at most 500 characters and an option 200; a longer question ends with a note, and `full` carries up to 4,000 characters of it. `about` describes the options in the same order, each with an optional `text` and an optional `preview`, such as code, to show as plain text. Clients may ignore `full` and `about`. Items disappear from the source list once they are settled, wherever that happened.
 
 Its `screen` may carry `messages` next to `text`: the same conversation split into `{ who: "you" | "assistant" | "step", text, detail? }`, at most 400 entries. A step is something the assistant did, with its output or change in `detail`. Clients that do not know `messages` show `text`.
 

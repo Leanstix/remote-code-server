@@ -76,7 +76,7 @@ test('RESPOND answers a waiting assistant without opening it, for its owner only
     const office = await f.device();
     const agent = await f.peer('agent', office.token);
     const client = await f.peer('client', f.account.token), stranger = await f.peer('client', f.foreign.token);
-    const questions = [{ id: 'order', question: 'Which first?', options: ['Newest', 'In stock'] }];
+    const questions = [{ id: 'order', question: 'Which first?', options: ['Newest', 'In stock'], full: 'Which first, and why?', about: [{ text: 'By date', preview: 'sort(date)' }, {}] }];
     const source = { id: 'chat', name: 'Claude Code', kind: 'chat', interactive: true, status: 'working', waiting: [
       { id: 'a-1', kind: 'approval', title: 'Run this command?', detail: 'npm test' }, { id: 'q-1', kind: 'question', title: 'Which first?', questions }] };
     agent.send({ type: 'sources', sources: [source] });

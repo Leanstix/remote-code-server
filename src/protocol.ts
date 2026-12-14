@@ -13,7 +13,11 @@ const waitingSchema = z.object({
   id: z.string().regex(/^\S{1,100}$/), kind: z.enum(['approval', 'question']), title: z.string().min(1).max(200),
   detail: z.string().max(2_000).optional(),
   questions: z.array(z.object({ id: z.string().min(1).max(500), question: z.string().min(1).max(500), many: z.boolean().optional(),
-    options: z.array(z.string().min(1).max(200)).max(8) })).min(1).max(6).optional(),
+    options: z.array(z.string().min(1).max(200)).max(8),
+    // The whole question when it had to be shortened, and more about each option in the same order.
+    full: z.string().min(1).max(4_000).optional(),
+    about: z.array(z.object({ text: z.string().max(1_000).optional(), preview: z.string().max(4_000).optional() })).max(8).optional(),
+  })).min(1).max(6).optional(),
 });
 export const sourceSchema = z.object({
   id, name: z.string().min(1).max(160),
