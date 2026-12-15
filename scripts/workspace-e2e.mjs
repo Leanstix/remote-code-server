@@ -28,7 +28,7 @@ const step = m => console.log('✔', m);
 let browser;
 try {
   let api = server(); await until('server', async () => (await fetch(API + '/health')).ok); step('server starts with a new PostgreSQL schema');
-  start('node', ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '39173', '--strictPort'], R + '/remote-code-web', { VITE_API_URL: API });
+  start('node', ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '39173', '--strictPort'], R + '/remote-code-web', { API_URL: API });
   await until('web', async () => (await fetch(WEB)).ok);
   browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); page.setDefaultTimeout(15000);
   await page.goto(WEB); await page.getByRole('link', { name: 'Sign in' }).first().click(); await page.getByRole('button', { name: 'Create an account' }).click();
