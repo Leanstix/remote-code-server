@@ -11,7 +11,7 @@
     "dev": "tsx watch src/main.ts",
     "build": "tsc",
     "start": "node dist/main.js",
-    "test": "tsx --test test/*.test.ts",
+    "test": "node --import tsx --test --test-concurrency=4 test/*.test.ts",
     "test:workspace": "npm run build && npm --prefix ../remote-code-agent run build && node scripts/workspace-e2e.mjs"
   },
   "dependencies": {
@@ -19,11 +19,13 @@
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/websocket": "^11.3.8",
     "fastify": "^5.12.8",
+    "pg": "^8.23.1",
     "ws": "^8.23.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"
