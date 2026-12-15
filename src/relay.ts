@@ -110,6 +110,7 @@ export function registerRelay(app: FastifyInstance, db: Store) {
     });
     scope.addHook('preClose', async () => {
       closing = true;
+      await sources.close();
       await Promise.all([...connections].map(seen));
       for (const connection of connections) connection.socket.terminate();
     });

@@ -8,6 +8,7 @@ import { devicesFor } from './pairing.js';
 type Message = z.infer<typeof messageSchema>;
 
 export function createSources(connections: Set<Connection>, db: Store) {
+  let closing = false;
   const pending = new Map<string, { agent: Connection; client: Connection; requestId: string; sourceId: string;
     timer: ReturnType<typeof setTimeout> }>();
   const active = async () => {
@@ -22,6 +23,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
   const agentFor = (client: Connection) => agentOf(client, client.subscription);
 
   function forward(client: Connection, agent: Connection, sourceId: string, requestId: string, message: object) {
+    if (closing) return;
     if ([...pending.values()].filter(request => request.client === client).length >= 16) throw new Error();
     const id = randomUUID();
     const timer = setTimeout(() => {
@@ -37,11 +39,14 @@ export function createSources(connections: Set<Connection>, db: Store) {
 
   let publication = Promise.resolve();
   async function publishNow() {
+    if (closing) return;
     const online = await active();
     for (const client of online.filter(item => item.role === 'client')) {
+      if (closing) return;
       if (client.watching) {
         const connected = new Set(online.filter(item => item.role === 'agent').map(item => item.deviceId));
         const devices = await devicesFor(db, client.userId, id => connected.has(id));
+        if (closing) return;
         const snapshot = JSON.stringify(devices);
         if (snapshot !== client.devices) { client.devices = snapshot; send(client.socket, { type: 'devices', devices }); }
       }
@@ -57,6 +62,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
   }
 
   function publish() {
+    if (closing) return Promise.resolve();
     const next = publication.then(publishNow);
     publication = next.catch(() => {});
     return next;
@@ -75,6 +81,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
   }
 
   async function handle(connection: Connection, message: Message) {
+    if (closing) return;
     if (connection.role === 'agent') {
       if (message.type === 'sources') {
         if (new Set(message.sources.map(source => source.id)).size !== message.sources.length) throw new Error();
@@ -183,5 +190,12 @@ export function createSources(connections: Set<Connection>, db: Store) {
     }
     throw new Error();
   }
-  return { handle, publish, forget, isOnline };
+  async function close() {
+    closing = true;
+    for (const request of pending.values()) clearTimeout(request.timer);
+    pending.clear();
+    await publication;
+  }
+
+  return { handle, publish, forget, isOnline, close };
 }
