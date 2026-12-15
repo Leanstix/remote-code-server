@@ -69,3 +69,21 @@ test('what an assistant uses and can be changed to reaches its owner, and malfor
     for (const wrong of [[{ id: 'sandbox', options: settings[0].options }], [{ id: 'model', options: [] }], [{ id: 'model', options: [{ value: 'x'.repeat(101), label: 'Long' }] }]]) assert.equal(sourceSchema.safeParse({ ...source, settings: wrong }).success, false);
   } finally { await f.close(); }
 });
+
+test('where a conversation is open on the computer reaches its owner, and anything oversized is refused', async () => {
+  const f = await relayFixture();
+  try {
+    const device = await f.device(), agent = await f.peer('agent', device.token), client = await f.peer('client', f.account.token);
+    const workspace = { id: 'workspace', name: 'Project AI', kind: 'chat', interactive: true, aiWorkspace: true };
+    const child = { id: 'chat', name: 'Claude Code', kind: 'chat', interactive: true, workspaceId: 'workspace', provider: 'claude', sessionId: 'live', status: 'working', openIn: 'VS Code' };
+    const sessions = [{ provider: 'claude', id: 'live', name: 'Weekly planning', status: 'working', openIn: 'VS Code' }, { provider: 'codex', id: 'old', name: 'Older task' }];
+    agent.send({ type: 'sources', sources: [workspace, child] });
+    assert.equal((await client.next('sources', message => message.sources.length === 2)).sources[1].openIn, 'VS Code');
+    agent.send({ type: 'screen', sourceId: 'workspace', text: 'Choose', sessions });
+    client.send({ type: 'subscribe', deviceId: device.id, sourceId: 'workspace' });
+    assert.deepEqual((await client.next('screen', message => !!message.sessions)).sessions, sessions);
+    const { screenSchema, sourceSchema } = await import('../src/protocol.js');
+    assert.equal(sourceSchema.safeParse({ ...child, openIn: 'x'.repeat(41) }).success, false);
+    assert.equal(screenSchema.safeParse({ type: 'screen', sourceId: 'workspace', text: '', sessions: [{ ...sessions[0], status: 'asleep' }] }).success, false);
+  } finally { await f.close(); }
+});
