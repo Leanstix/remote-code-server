@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { setTimeout } from 'node:timers/promises';
-import { createApp } from '../../src/app.js';
+import { createApp } from './database.js';
 import WebSocket from 'ws';
 
 export async function relayFixture() {

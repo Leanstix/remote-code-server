@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { openStore } from '../src/store.js';
+import { openTestStore, testDatabase } from './support/database.js';
 import { relayFixture } from './support/relay.js';
 
 const call = (f: Awaited<ReturnType<typeof relayFixture>>, method: 'GET' | 'PATCH' | 'POST' | 'DELETE', url: string, token: string, payload?: object) =>
@@ -53,21 +49,17 @@ test('DEVICE-ONLINE owners see computers come and go, and names change on live s
   } finally { await f.close(); }
 });
 
-test('DEVICE-MIGRATE a database from before online status opens with its computers', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'remote-code-store-'));
-  const path = join(directory, 'old.sqlite');
-  try {
-    const old = new DatabaseSync(path);
-    old.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL);
-      CREATE TABLE devices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), name TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL);
-      INSERT INTO users VALUES ('u', 'a@example.com', 'x'); INSERT INTO devices VALUES ('d', 'u', 'Office', 'h');`);
-    old.close();
-    for (let opened = 0; opened < 2; opened++) {
-      const db = openStore(path);
-      assert.deepEqual({ ...db.prepare('SELECT name, last_seen FROM devices').get() }, { name: 'Office', last_seen: null });
-      db.close();
-    }
-  } finally { await rm(directory, { recursive: true, force: true }); }
+test('DEVICE-PERSIST a computer without online history survives reopening PostgreSQL', async t => {
+  const options = testDatabase(t);
+  const first = await openTestStore(options);
+  await first.query("INSERT INTO users VALUES ('u','a@example.com','hash')");
+  await first.query("INSERT INTO devices (id,user_id,name,token_hash) VALUES ('d','u','Office','token-hash')");
+  await first.close();
+  for (let opened = 0; opened < 2; opened++) {
+    const db = await openTestStore(options);
+    try { assert.deepEqual((await db.query('SELECT name,last_seen FROM devices')).rows[0], { name: 'Office', last_seen: null }); }
+    finally { await db.close(); }
+  }
 });
 
 test('RESPOND answers a waiting assistant without opening it, for its owner only', async () => {

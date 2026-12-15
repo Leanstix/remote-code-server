@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createApp } from '../src/app.js';
+import { createApp } from './support/database.js';
 
 test('register, reject duplicate and wrong password, sign in, revoke session', async () => {
   const app = createApp();

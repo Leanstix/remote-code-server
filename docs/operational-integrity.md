@@ -30,7 +30,7 @@ Use the matching branch/revision in all repositories, Node.js 24+, and `npm ci` 
 
 | Repository | Command | What it actually executes |
 | --- | --- | --- |
-| server | `npm run build && npm test` | Real Fastify HTTP and WebSocket connections, SQLite persistence, protocol boundaries, and router tests with controlled timers/backpressure |
+| server | `export TEST_DATABASE_URL=...; npm run build && npm test` | Real Fastify HTTP and WebSocket connections, PostgreSQL persistence, protocol boundaries, and router tests with controlled timers/backpressure |
 | agent | `npm run build && npm test` | Configuration, input validation, native-driver failure ports, live agent/WebSocket transport, real tmux when installed; optional X11 test otherwise skips |
 | agent native | `REMOTE_CODE_NATIVE_TESTS=1 node --test test/native-desktop.test.mjs` | Real Electron fixture and OS capture/input; requires a graphical session, window manager, and platform permissions |
 | agent Wayland unit | `/usr/bin/python3 -m unittest discover -s test/wayland -p 'test_*.py'` | Portal input and clipboard failure/cleanup contracts with real GLib bindings |
@@ -53,7 +53,7 @@ Read the named test files in `test/` for exact payloads and assertions. The HTTP
 | AUTH-IDENTITY / auth, auth-boundaries | Register mixed-case, padded email; sign in with normalized identity; duplicate registration | One normalized account; correct login; duplicate rejected |
 | AUTH-SESSION / auth-boundaries | Create two account sessions, log out one, reuse both; repeat logout | Logged-out bearer fails; independent session stays valid; logout idempotent |
 | AUTH-BEARER / auth-boundaries | Missing, malformed or wrong-case authorization syntax | No authenticated API access |
-| AUTH-STORAGE / auth-boundaries | Restart with same SQLite file and inspect stored credentials; expire a saved token | Account survives restart; password/session stored as hashes; expired token fails |
+| AUTH-STORAGE / auth-boundaries | Restart with same PostgreSQL schema and inspect stored credentials; expire a saved token | Account survives restart; password/session stored as hashes; expired token fails |
 | HTTP-LIMIT / auth-boundaries | Exceed body limit and 60 requests/minute | HTTP 413 and 429 respectively; health remains available after normal limits reset |
 | PAIR-NAME / pairing-lifecycle | Empty, nonstring, or >80 character workstation name; exact 80 boundary | Invalid names rejected; valid boundary accepted |
 | PAIR-RACE / pairing-lifecycle | Concurrent approval of one pairing code; padded/lowercase code | Exactly one approval succeeds; code normalization works; code cannot be reused |
@@ -220,7 +220,7 @@ Baseline: HTTPS relay, browser account A and separate account B, two paired work
 | NET-04 | TLS expired/untrusted certificate, wrong host, blocked upgrade, reverse proxy idle timeout | Connection fails clearly; no HTTP downgrade or token in URL |
 | NET-05 | Revoke workstation or log out account during active output and queued result | No further private output/input after authorization loss; other sessions unaffected |
 | NET-06 | Device offline for hours; expire seven-day account token; restart relay | Account session reauthentication required as appropriate; valid workstation credential persists; explicit sharing required after process exit |
-| OPS-01 | Snapshot SQLite using supported backup, restore into separate host and verify test account/device | Consistent account/device data; restored revocations/expiries honored; backup access restricted |
+| OPS-01 | Back up PostgreSQL with pg_dump or provider snapshots, restore into separate host and verify test account/device | Consistent account/device data; restored revocations/expiries honored; backup access restricted |
 | OPS-02 | Read-only/full database disk, permission failure, corrupt database and port collision at startup | Process fails visibly or request returns controlled error; no false successful registration/pairing |
 | OPS-03 | Kill/restart server with active sockets and pending requests | Clients reconnect without replay; durable accounts/devices remain; transient snapshots not promised durable |
 | OPS-04 | Six-hour then 24-hour soak with idle and active source/device churn | No crash/stuck input; record RSS/CPU/FDs/reconnects/latency; no monotonically growing retained resources |

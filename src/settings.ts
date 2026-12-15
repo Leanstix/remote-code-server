@@ -1,6 +1,4 @@
-import { mkdirSync } from 'node:fs';
 import { isIP } from 'node:net';
-import { dirname } from 'node:path';
 
 type Environment = Record<string, string | undefined>;
 const list = (value?: string) => value?.split(',').map(item => item.trim()).filter(Boolean) ?? [];
@@ -24,11 +22,18 @@ function trustedProxy(value?: string): false | string[] {
 export function readSettings(env: Environment) {
   const port = env.PORT?.trim() ? Number(env.PORT) : 3001;
   if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error('PORT must be a number from 0 to 65535');
+  const databaseUrl = env.DATABASE_URL?.trim();
+  if (!databaseUrl) throw new Error('DATABASE_URL is required; configure a PostgreSQL database');
+  try {
+    const url = new URL(databaseUrl);
+    if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || url.pathname.length < 2) throw new Error();
+  } catch { throw new Error('DATABASE_URL must be a PostgreSQL connection URL with a database name'); }
+  const databaseSchema = env.DATABASE_SCHEMA?.trim() || 'public';
+  if (!/^[a-z_][a-z0-9_]{0,62}$/.test(databaseSchema)) throw new Error('DATABASE_SCHEMA must be a lowercase PostgreSQL identifier');
+  const databasePoolMax = env.DATABASE_POOL_MAX?.trim() ? Number(env.DATABASE_POOL_MAX) : 5;
+  if (!Number.isInteger(databasePoolMax) || databasePoolMax < 1 || databasePoolMax > 50) throw new Error('DATABASE_POOL_MAX must be an integer from 1 to 50');
   return { host: env.HOST?.trim() || '127.0.0.1', port,
-    databasePath: env.DATABASE_PATH?.trim() || 'data/remote-code.sqlite', allowedOrigins: list(env.ALLOWED_ORIGINS),
+    databaseUrl, databaseSchema, databasePoolMax, allowedOrigins: list(env.ALLOWED_ORIGINS),
     trustProxy: trustedProxy(env.TRUST_PROXY) };
 }
 
-export function prepareDatabaseDirectory(path: string) {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-}

@@ -10,6 +10,8 @@ test('CLOSED-SELECT choosing a source that just closed keeps the client connecte
     const device = await f.device();
     const agent = await f.peer('agent', device.token);
     const client = await f.peer('client', f.account.token);
+    // Consume the initial list so the withdrawal barrier cannot match that older empty snapshot.
+    await client.next('sources', m => m.sources.length === 0);
     agent.send({ type: 'sources', sources: [source] });
     await client.next('sources', m => m.sources.length === 1);
     agent.send({ type: 'sources', sources: [] });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createApp } from '../src/app.js';
+import { createApp } from './support/database.js';
 
 async function statuses(options: Parameters<typeof createApp>[0], forwarded: (index: number) => string, remoteAddress = '127.0.0.1') {
   const app = createApp(options);

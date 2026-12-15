@@ -1,30 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createApp } from '../src/app.js';
-import { openStore } from '../src/store.js';
+import { createApp } from './support/database.js';
+import { openTestStore, testDatabase } from './support/database.js';
 
 test('HTTP-ERROR storage failures are logged without exposing database details or request secrets', async t => {
   const logged: unknown[][] = [];
   t.mock.method(console, 'error', (...values: unknown[]) => { logged.push(values); });
-  const directory = await mkdtemp(join(tmpdir(), 'remote-code-errors-'));
-  const databasePath = join(directory, 'state.sqlite');
-  const app = createApp({ databasePath });
+  const options = testDatabase(t);
+  const app = createApp(options);
   try {
     await app.ready();
-    const db = openStore(databasePath);
-    db.exec('DROP TABLE sessions');
-    db.close();
+    const db = await openTestStore(options);
+    await db.query('DROP TABLE sessions');
+    await db.close();
     const response = await app.inject({ url: '/v1/me?private=query-value', headers: { authorization: 'Bearer private-token' } });
     assert.equal(response.statusCode, 500);
     assert.deepEqual(response.json(), { statusCode: 500, error: 'Internal Server Error', message: 'The server could not complete the request. Try again.' });
     assert.equal(logged.length, 1);
     assert.equal(logged[0][0], 'GET /v1/me failed:');
-    assert.match(String(logged[0][1]), /sessions/);
+    assert.match(String((logged[0][1] as Error).cause), /sessions/);
     assert.doesNotMatch(logged.flat().map(String).join(' '), /private-token|query-value/);
-  } finally { await app.close(); await rm(directory, { recursive: true, force: true }); }
+  } finally { await app.close(); }
 });
 
 test('HTTP-ERROR client mistakes keep their specific status and message', async () => {
