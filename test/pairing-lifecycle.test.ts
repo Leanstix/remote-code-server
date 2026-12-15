@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { createApp } from '../src/app.js';
-import { openStore, tokenHash } from '../src/store.js';
+import { createApp } from './support/database.js';
+import { tokenHash } from '../src/store.js';
+import { openTestStore, testDatabase } from './support/database.js';
 
 for(const [name,value] of [['missing',undefined],['null',null],['blank','  '],['wrong type',123],['too long','x'.repeat(81)]] as const) {
  test(`PAIR-NAME rejects ${name} workstation names`,async()=>{
@@ -43,19 +41,19 @@ test('PAIR-LIFECYCLE approval races, normalization, token separation, and owner-
  } finally {await app.close();}
 });
 
-test('PAIR-EXPIRY expired approvals cannot be used or replayed after a server restart',async()=>{
- const directory=await mkdtemp(join(tmpdir(),'remote-code-pair-'));const path=join(directory,'state.sqlite');
- let app=createApp({databasePath:path});
+test('PAIR-EXPIRY expired approvals cannot be used or replayed after a server restart',async t=>{
+ const options=testDatabase(t);
+ let app=createApp(options);
  try {
   const account=(await app.inject({method:'POST',url:'/v1/auth/register',payload:{email:'expiry@example.com',password:'operational test password'}})).json();
   const pairing=(await app.inject({method:'POST',url:'/v1/pairings',payload:{name:'x'.repeat(80)}})).json();
   await app.close();
-  const db=openStore(path);
-  const stored=db.prepare('SELECT hash FROM pairings').get()!;assert.equal(stored.hash,tokenHash(pairing.pairingToken));
-  db.prepare('UPDATE pairings SET expires = ?').run(Date.now()-1);db.close();
-  app=createApp({databasePath:path});
+  const db=await openTestStore(options);
+  const stored=(await db.query('SELECT hash FROM pairings')).rows[0];assert.equal(stored.hash,tokenHash(pairing.pairingToken));
+  await db.query('UPDATE pairings SET expires = $1',[Date.now()-1]);await db.close();
+  app=createApp(options);
   assert.equal((await app.inject({method:'POST',url:'/v1/pairings/status',payload:{pairingToken:pairing.pairingToken}})).statusCode,410);
   assert.equal((await app.inject({method:'POST',url:'/v1/pairings/approve',headers:{authorization:`Bearer ${account.token}`},payload:{code:pairing.code}})).statusCode,404);
   assert.deepEqual((await app.inject({url:'/v1/devices',headers:{authorization:`Bearer ${account.token}`}})).json().devices,[]);
- } finally {await app.close();await rm(directory,{recursive:true,force:true});}
+ } finally {await app.close();}
 });

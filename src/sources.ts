@@ -10,9 +10,13 @@ type Message = z.infer<typeof messageSchema>;
 export function createSources(connections: Set<Connection>, db: Store) {
   const pending = new Map<string, { agent: Connection; client: Connection; requestId: string; sourceId: string;
     timer: ReturnType<typeof setTimeout> }>();
-  const active = () => [...connections].filter(item => item.socket.readyState === 1 && authorized(db, item));
+  const active = async () => {
+    const peers = [...connections].filter(item => item.socket.readyState === 1);
+    const valid = await Promise.all(peers.map(item => authorized(db, item)));
+    return peers.filter((item, index) => valid[index] && connections.has(item) && item.socket.readyState === 1);
+  };
   // One workstation can run several sharing processes, so the source picks the connection.
-  const agentOf = (client: Connection, target?: { deviceId: string; sourceId: string }) => active().find(item => item.role === 'agent'
+  const agentOf = async (client: Connection, target?: { deviceId: string; sourceId: string }) => (await active()).find(item => item.role === 'agent'
     && item.userId === client.userId && item.deviceId === target?.deviceId
     && item.sources.some(source => source.id === target?.sourceId));
   const agentFor = (client: Connection) => agentOf(client, client.subscription);
@@ -29,14 +33,15 @@ export function createSources(connections: Set<Connection>, db: Store) {
     send(agent.socket, { ...message, requestId: id, sourceId });
   }
 
-  const isOnline = (deviceId: string) => active().some(item => item.role === 'agent' && item.deviceId === deviceId);
+  const isOnline = (deviceId: string) => [...connections].some(item => item.socket.readyState === 1 && item.role === 'agent' && item.deviceId === deviceId);
 
-  function publish() {
-    const online = active();
+  let publication = Promise.resolve();
+  async function publishNow() {
+    const online = await active();
     for (const client of online.filter(item => item.role === 'client')) {
       if (client.watching) {
         const connected = new Set(online.filter(item => item.role === 'agent').map(item => item.deviceId));
-        const devices = devicesFor(db, client.userId, id => connected.has(id));
+        const devices = await devicesFor(db, client.userId, id => connected.has(id));
         const snapshot = JSON.stringify(devices);
         if (snapshot !== client.devices) { client.devices = snapshot; send(client.socket, { type: 'devices', devices }); }
       }
@@ -51,7 +56,13 @@ export function createSources(connections: Set<Connection>, db: Store) {
     }
   }
 
-  function forget(connection: Connection) {
+  function publish() {
+    const next = publication.then(publishNow);
+    publication = next.catch(() => {});
+    return next;
+  }
+
+  async function forget(connection: Connection) {
     for (const [id, request] of pending) {
       if (request.client === connection || request.agent === connection) {
         clearTimeout(request.timer);
@@ -60,14 +71,14 @@ export function createSources(connections: Set<Connection>, db: Store) {
           ok: false, error: 'Connection lost. Delivery is unknown. Check the shared source before sending again.' });
       }
     }
-    publish();
+    await publish();
   }
 
-  function handle(connection: Connection, message: Message) {
+  async function handle(connection: Connection, message: Message) {
     if (connection.role === 'agent') {
       if (message.type === 'sources') {
         if (new Set(message.sources.map(source => source.id)).size !== message.sources.length) throw new Error();
-        const siblings = active().filter(item => item !== connection && item.role === 'agent' && item.deviceId === connection.deviceId);
+        const siblings = (await active()).filter(item => item !== connection && item.role === 'agent' && item.deviceId === connection.deviceId);
         if (siblings.some(item => item.sources.some(shared => message.sources.some(source => source.id === shared.id)))) throw new Error();
         connection.sources = message.sources;
         for (const id of connection.screens.keys()) {
@@ -76,7 +87,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
         for (const id of connection.frames.keys()) {
           if (!message.sources.some(source => source.id === id && source.kind === 'window')) connection.frames.delete(id);
         }
-        publish();
+        await publish();
         return;
       }
       if (message.type === 'screen' || message.type === 'frame') {
@@ -86,7 +97,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
           if (message.sessions && !connection.sources.some(source => source.id === message.sourceId && source.aiWorkspace)) throw new Error();
           connection.screens.set(message.sourceId, message);
         }
-        for (const client of active()) {
+        for (const client of await active()) {
           if (client.userId === connection.userId && client.subscription?.deviceId === connection.deviceId
             && client.subscription?.sourceId === message.sourceId && client.socket.bufferedAmount < 256_000) {
             send(client.socket, message);
@@ -99,7 +110,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
         if (request?.agent !== connection) return;
         clearTimeout(request.timer);
         pending.delete(message.requestId);
-        if (authorized(db, request.client)) {
+        if (await authorized(db, request.client)) {
           if (message.openedSourceId && !connection.sources.some(source => source.id === message.openedSourceId && source.workspaceId === request.sourceId)) {
             send(request.client.socket, { type: 'result', requestId: request.requestId, ok: false, error: 'The opened conversation is unavailable.' });
           } else send(request.client.socket, { ...message, requestId: request.requestId });
@@ -110,11 +121,11 @@ export function createSources(connections: Set<Connection>, db: Store) {
     }
     if (message.type === 'watch') {
       connection.watching = true;
-      publish();
+      await publish();
       return;
     }
     if (message.type === 'preview') {
-      const agent = agentOf(connection, message);
+      const agent = await agentOf(connection, message);
       if (!agent) return;
       const screen = agent.screens.get(message.sourceId);
       const said = screen?.messages?.filter(item => item.who !== 'step').at(-1)?.text;
@@ -126,7 +137,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
     }
     if (message.type === 'subscribe') {
       connection.subscription = { deviceId: message.deviceId, sourceId: message.sourceId };
-      const agent = agentFor(connection);
+      const agent = await agentFor(connection);
       if (!agent) {
         // Sources can close while a selection is in transit. Foreign and missing
         // sources get the same answer, so nothing about other accounts is revealed.
@@ -141,7 +152,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
       return;
     }
     if (message.type === 'respond') {
-      const agent = agentOf(connection, message);
+      const agent = await agentOf(connection, message);
       const source = agent?.sources.find(source => source.id === message.sourceId);
       const refuse = (error: string) => send(connection.socket, { type: 'result', requestId: message.requestId, ok: false, error });
       const waiting = source?.waiting?.find(item => item.id === message.waitingId);
@@ -157,7 +168,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
     }
     if (message.type === 'input' || message.type === 'key' || message.type === 'pointer' || message.type === 'scroll' || message.type === 'drag'
       || message.type === 'keepUnlocked') {
-      const agent = agentFor(connection);
+      const agent = await agentFor(connection);
       if (!agent) {
         send(connection.socket, { type: 'result', requestId: message.requestId, ok: false,
           error: 'The shared source closed. Nothing was sent.' });

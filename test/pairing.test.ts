@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createApp } from '../src/app.js';
+import { createApp } from './support/database.js';
 
 test('pairing needs account approval and exposes devices only to their owner', async () => {
   const app = createApp();

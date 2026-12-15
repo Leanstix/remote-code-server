@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { createApp } from '../src/app.js';
-import { openStore, tokenHash } from '../src/store.js';
+import { createApp } from './support/database.js';
+import { tokenHash } from '../src/store.js';
+import { openTestStore, testDatabase } from './support/database.js';
 
 const password = 'operational test password';
 for (const [name, payload] of [
@@ -46,29 +44,28 @@ test('AUTH-SESSIONS normalizes identity and revokes only the requested session',
   } finally {await app.close();}
 });
 
-test('AUTH-PERSIST credentials are hashed, expiry is enforced, and sessions survive restart', async () => {
-  const directory=await mkdtemp(join(tmpdir(),'remote-code-auth-'));
-  const path=join(directory,'state.sqlite');
-  let app=createApp({databasePath:path});
+test('AUTH-PERSIST credentials are hashed, expiry is enforced, and sessions survive restart', async t => {
+  const options=testDatabase(t);
+  let app=createApp(options);
   try {
     const session=(await app.inject({method:'POST',url:'/v1/auth/register',payload:{email:'persist@example.com',password}})).json();
     await app.close();
-    const db=openStore(path);
-    const stored=db.prepare('SELECT * FROM sessions').get()!;
+    const db=await openTestStore(options);
+    const stored=(await db.query('SELECT * FROM sessions')).rows[0];
     assert.equal(stored.hash,tokenHash(session.token));
     assert.notEqual(stored.hash,session.token);
-    const account=db.prepare('SELECT * FROM users').get()!;
+    const account=(await db.query('SELECT * FROM users')).rows[0];
     assert.notEqual(account.password,password);
     assert.match(String(account.password),/^[a-f0-9]{32}:[a-f0-9]{128}$/);
-    db.close();
-    app=createApp({databasePath:path});
+    await db.close();
+    app=createApp(options);
     const headers={authorization:`Bearer ${session.token}`};
     assert.equal((await app.inject({url:'/v1/me',headers})).statusCode,200);
-    const expired=openStore(path);
-    expired.prepare('UPDATE sessions SET expires = ?').run(Date.now()-1);
-    expired.close();
+    const expired=await openTestStore(options);
+    await expired.query('UPDATE sessions SET expires = $1',[Date.now()-1]);
+    await expired.close();
     assert.equal((await app.inject({url:'/v1/me',headers})).statusCode,401);
-  } finally {await app.close();await rm(directory,{recursive:true,force:true});}
+  } finally {await app.close();}
 });
 
 test('AUTH-ABUSE body size and request rate limits reject excess traffic', async t => {

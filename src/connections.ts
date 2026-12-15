@@ -18,19 +18,22 @@ export function send(socket: WebSocket, message: object) {
   if (socket.readyState === 1) socket.send(JSON.stringify(message));
 }
 
-export function authorized(db: Store, connection: Connection) {
+export async function authorized(db: Store, connection: Connection) {
   try {
     return connection.role === 'agent'
-      ? deviceFor(db, connection.token)?.id === connection.deviceId
-      : sessionFor(db, connection.token).id === connection.userId;
-  } catch { return false; }
+      ? (await deviceFor(db, connection.token))?.id === connection.deviceId
+      : (await sessionFor(db, connection.token)).id === connection.userId;
+  } catch (error) {
+    if ((error as { statusCode?: number }).statusCode === 401) return false;
+    throw error;
+  }
 }
 
-export function authenticate(db: Store, socket: WebSocket, role: 'agent' | 'client', token: string,
-  instance?: string): Connection {
+export async function authenticate(db: Store, socket: WebSocket, role: 'agent' | 'client', token: string,
+  instance?: string): Promise<Connection> {
   const base = { socket, token, role, sources: [], screens: new Map<string, Screen>(), frames: new Map<string, WindowFrame>() };
-  if (role === 'client') return { ...base, userId: sessionFor(db, token).id };
-  const device = deviceFor(db, token);
+  if (role === 'client') return { ...base, userId: (await sessionFor(db, token)).id };
+  const device = await deviceFor(db, token);
   if (!device) throw new Error('Unknown workstation');
   return { ...base, userId: device.user_id, deviceId: device.id, name: device.name, instance };
 }

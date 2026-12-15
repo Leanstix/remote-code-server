@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { once } from 'node:events';
 import WebSocket from 'ws';
-import { createApp } from '../src/app.js';
+import { createApp } from './support/database.js';
 
 test('live connections require a valid account token and close on shutdown', async () => {
   const app = createApp();
