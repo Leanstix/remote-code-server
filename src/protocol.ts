@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 const id = z.string().min(1).max(100);
+const openIn = z.string().min(1).max(40);
 const coordinate = z.number().min(0).max(1);
 const frameId = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const button = z.enum(['left', 'right']);
@@ -33,6 +34,8 @@ export const sourceSchema = z.object({
   provider: z.enum(['codex', 'claude']).optional(), sessionId: id.optional(),
   status: z.enum(['working', 'ready']).optional(), waiting: z.array(waitingSchema).max(5).optional(),
   settings: z.array(settingSchema).max(3).optional(),
+  // Where else on the computer the conversation is open, such as VS Code. It is then watched, not replied to.
+  openIn: openIn.optional(),
 });
 export type Source = z.infer<typeof sourceSchema>;
 export const frameSchema = z.object({
@@ -43,7 +46,8 @@ export const frameSchema = z.object({
 });
 export type WindowFrame = z.infer<typeof frameSchema>;
 export const screenSchema = z.object({ type: z.literal('screen'), sourceId: id, text: z.string().max(65_536),
-  sessions: z.array(z.object({ provider: z.enum(['codex', 'claude']), id, name: z.string().min(1).max(160) })).max(256).optional(),
+  sessions: z.array(z.object({ provider: z.enum(['codex', 'claude']), id, name: z.string().min(1).max(160),
+    status: z.enum(['working', 'ready']).optional(), openIn: openIn.optional() })).max(256).optional(),
   // The same conversation as `text`, split into who said what.
   messages: z.array(z.object({ who: z.enum(['you', 'assistant', 'step']), text: z.string().max(20_000), detail: z.string().max(8_000).optional() })).max(400).optional() });
 export type Screen = z.infer<typeof screenSchema>;
