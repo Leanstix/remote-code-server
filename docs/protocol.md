@@ -2,7 +2,7 @@
 
 The HTTP API uses JSON and `Authorization: Bearer <account token>` for account routes. Register at `POST /v1/auth/register` and sign in at `POST /v1/auth/login` with an email and a password of at least 12 characters. Account tokens expire after seven days. Logout revokes the current token.
 
-To pair, the agent sends `{ "name": "Office" }` to `POST /v1/pairings`. The response contains a code, pairingToken, and expiry. A signed-in user confirms the code through `POST /v1/pairings/approve`, optionally with a `name` for the computer that replaces the one the agent sent. The agent polls `POST /v1/pairings/status` with its pairingToken. After approval, that token becomes the device credential. Pending requests expire in ten minutes. Credentials are hashed in SQLite.
+To pair, the agent sends `{ "name": "Office" }` to `POST /v1/pairings`. The response contains a code, pairingToken, and expiry. A signed-in user confirms the code through `POST /v1/pairings/approve`, optionally with a `name` for the computer that replaces the one the agent sent. The agent polls `POST /v1/pairings/status` with its pairingToken. After approval, that token becomes the device credential. Pending requests expire in ten minutes. Credentials are hashed in PostgreSQL.
 
 Connect to `/v1/connect` over WebSocket. Send `{ "type": "auth", "role": "agent" | "client", "token": "..." }` as the first frame. Use the device credential for agents and an account session for clients. Hosted deployments require HTTPS and WSS. Credentials stay out of URLs.
 
