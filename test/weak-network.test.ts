@@ -74,6 +74,21 @@ test('WEAK nothing is sent before the answer to a request, however busy the conv
   } finally { await f.close(); }
 });
 
+test('WEAK a computer that comes back is told so before anything is sent to it', async () => {
+  const { f, device, instance, agent, client, open } = await shared(); let current = agent;
+  try {
+    open(client); await client.next('subscribed');
+    for (let round = 0; round < 12; round++) {
+      current.socket.terminate(); await client.next('sources', m => m.sources[0]?.away === true);
+      const again = await f.peer(), got: string[] = []; let back = false;
+      again.socket.on('message', data => { const m = JSON.parse(String(data)); got.push(m.type); back = true; if (m.type === 'input') again.send({ type: 'result', requestId: m.requestId, ok: true }); });
+      again.send({ type: 'auth', role: 'agent', token: device.token, instance });
+      for (let at = 0; at < 25 && !back; at++) { client.send({ type: 'input', requestId: `${round}-${at}`, text: 'hello', enter: true }); await setTimeout(1); }
+      await again.next('ready'); assert.equal(got[0], 'ready'); await client.next('sources', m => m.sources[0] && !m.sources[0].away); current = again;
+    }
+  } finally { await f.close(); }
+});
+
 test('WEAK changes to something that was never sent ask for a new connection, and cannot smuggle anything else in', async () => {
   const { f, agent, connect } = await shared();
   try {

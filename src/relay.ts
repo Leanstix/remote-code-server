@@ -77,6 +77,9 @@ export function registerRelay(app: FastifyInstance, db: Store) {
             if (message.type !== 'auth') throw new Error('Authenticate first');
             const authenticated = await authenticate(db, socket, message.role, message.token, message.instance);
             if (stopped || closing || socket.readyState !== 1) return;
+            await seen(authenticated);
+            if (stopped || closing || socket.readyState !== 1) return;
+            // From here to `ready` nothing waits, so nobody reaches a computer that does not know yet that it is connected.
             connection = authenticated;
             if (connection.role === 'agent') {
               const shares = [...connections].filter(item => item.deviceId === connection?.deviceId && item.socket.readyState === 1);
@@ -92,8 +95,6 @@ export function registerRelay(app: FastifyInstance, db: Store) {
               }
             }
             connections.add(connection);
-            await seen(connection);
-            if (stopped || closing || socket.readyState !== 1) return;
             clearTimeout(timeout);
             send(socket, { type: 'ready', protocolVersion: 1, heartbeat: true, inputInterval, features,
               // What a computer that comes back had already sent, so it can go on from there.
