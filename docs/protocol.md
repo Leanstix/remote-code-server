@@ -14,17 +14,28 @@ Clients receive `sources` messages containing their online workstations and sour
 
 Clients send `{ "type": "input", "requestId": "unique-id", "text": "...", "enter": true }`. The relay forwards input only to the subscribed source when it is interactive. Agents return `{ "type": "result", "requestId": "...", "ok": true }` or `ok: false` with an error. Acknowledgment confirms input delivery to the selected application or terminal. The coding assistant determines when to process it. Disconnected inputs are discarded. Clients must never automatically retry an input with an unknown outcome.
 
-Source removal or agent disconnection emits `source.closed` to subscribed clients and an updated source list. Subscribing to a source that is missing, already closed, or owned by another account also returns `source.closed` and keeps the connection open. Input without an available source returns `ok: false` and is never queued. Device revocation closes the agent connection. Authorization is checked throughout each connection. The relay must never forward between different owners.
+Source removal, or an agent closing its connection normally, emits `source.closed` to subscribed clients and an updated source list. Subscribing to a source that is missing, already closed, or owned by another account also returns `source.closed` and keeps the connection open. Input without an available source returns `ok: false` and is never queued. Device revocation closes the agent connection. Authorization is checked throughout each connection. The relay must never forward between different owners.
 
-The server answers `{ "type": "ready", "protocolVersion": 1, "heartbeat": true, "inputInterval": 50 }` after authentication. When `heartbeat` is true, agents and clients may send `{ "type": "ping" }` and receive `{ "type": "pong" }`. A peer that hears nothing between two pings should treat the link as dead and reconnect: a phone changing networks or a workstation waking from sleep otherwise keeps a socket that looks open but delivers nothing. Peers must not send `ping` to a server that does not advertise `heartbeat`.
+The server answers `{ "type": "ready", "protocolVersion": 1, "heartbeat": true, "inputInterval": 50 }` after authentication. When `heartbeat` is true, agents and clients may send `{ "type": "ping" }` and receive `{ "type": "pong" }`. A peer that hears nothing for several pings in a row should treat the link as dead and reconnect. The server itself allows three, because weak networks fall silent for long moments: a phone changing networks or a workstation waking from sleep otherwise keeps a socket that looks open but delivers nothing. Peers must not send `ping` to a server that does not advertise `heartbeat`.
 
-A server that supports more than the original messages lists them in `features` of `ready`: `devices`, `preview`, and `respond`, described below. Clients must not send those messages to a server that does not list them, because unknown messages close the connection with 1008.
+A server that supports more than the original messages lists them in `features` of `ready`: `devices`, `preview`, `respond`, `compressed` and `changes`, described below. Clients must not send those messages to a server that does not list them, because unknown messages close the connection with 1008.
 
 `inputInterval` is the shortest time in milliseconds a client should leave between input messages. Clients use 200 when it is absent. A connection may send 400 messages in ten seconds, of which at most 100 may be anything other than input, `result` or `ping`; exceeding either closes it with 1008.
 
 Close code 1008 means the credential or message was rejected; peers must not retry automatically. Code 1013 (slow connection or authentication deadline), 1011 (server storage failure), and ordinary disconnects are temporary; peers reconnect and authenticate again.
 
 Clients can send a `key` message with `requestId` and one of `Enter`, `Escape`, `Up`, `Down`, `Left`, `Right`, `Tab`, `Space`, or `C-c`, plus `Backspace`, `Delete`, `Insert`, `Home`, `End`, `PageUp`, `PageDown`, F1–F12, A–Z, and 0–9. An optional `modifiers` array accepts `Control`, `Alt`, `Shift`, `Meta`, and `Primary`. `Primary` resolves to Command on macOS application windows and Control on Windows, Linux, and tmux. `C-c` always sends Control+C. These follow the same subscription, interactive-access, and acknowledgment rules as text input.
+
+## Weak networks
+
+Conversations are sent whole, so on a slow link each update would queue behind the one before. Four things prevent that:
+
+- **Compressed.** With the `compressed` feature, an agent may send any message as a binary WebSocket message holding the same JSON, compressed with gzip. Towards clients the server uses the WebSocket compression that browsers and Android negotiate by themselves.
+- **Changes.** With the `changes` feature, an agent may follow a `screen` with `{ "type": "screen.changes", "sourceId": "...", "steps": [...] }`. The steps build the exact JSON text of the next `screen` from that of the one before on the same connection: a string is new text, and `[from, length]` copies from the previous text, counted in UTF-16 units. A client that sends `"changes": true` in `subscribe` receives the same in place of a `screen` when it is shorter. Changes that do not fit close the connection with 1013, and a new connection starts with a whole screen.
+- **One at a time.** The server sends a client the next screen only when the last has arrived, and then the newest. It knows from a WebSocket ping sent behind each screen. Agents do the same with `ping` and `pong`.
+- **Holding a place.** When an agent connection breaks without closing normally (1000 or no code), its sources stay listed for 60 seconds with `"away": true`. Input is refused meanwhile and never delivered later. When the same `instance` authenticates again it takes over the sources, and may repeat the `result` of requests from the old connection. Results for unknown requests are ignored.
+
+A `dictate` message can carry `part`, counting from 0. Numbered parts may be sent again when their fate is unknown, which a result with `"retry": true` says.
 
 ## Computers
 
