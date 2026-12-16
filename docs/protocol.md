@@ -28,10 +28,12 @@ Clients can send a `key` message with `requestId` and one of `Enter`, `Escape`, 
 
 ## Weak networks
 
-Conversations are sent whole, so on a slow link each update would queue behind the one before. Four things prevent that:
+Conversations are sent whole, so on a slow link each update would queue behind the one before. These things prevent that:
 
 - **Compressed.** With the `compressed` feature, an agent may send any message as a binary WebSocket message holding the same JSON, compressed with gzip. Towards clients the server uses the WebSocket compression that browsers and Android negotiate by themselves.
-- **Changes.** With the `changes` feature, an agent may follow a `screen` with `{ "type": "screen.changes", "sourceId": "...", "steps": [...] }`. The steps build the exact JSON text of the next `screen` from that of the one before on the same connection: a string is new text, and `[from, length]` copies from the previous text, counted in UTF-16 units. A client that sends `"changes": true` in `subscribe` receives the same in place of a `screen` when it is shorter. Changes that do not fit close the connection with 1013, and a new connection starts with a whole screen.
+- **Changes.** With the `changes` feature, an agent may follow a `screen` with `{ "type": "screen.changes", "sourceId": "...", "steps": [...] }`. The steps build the exact JSON text of the next `screen` from that of the one before: a string is new text, and `[from, length]` copies from the previous text, counted in UTF-16 units. A client that sends `"changes": true` in `subscribe` receives the same in place of a `screen` when it is shorter. Changes that do not fit close the connection with 1013.
+- **Newest first.** The first screen on a new connection holds only the end of a long conversation, about 4,000 letters. The rest follows as changes, in steps that grow on a quick connection and shrink on a slow one.
+- **Going on after a break.** Each side can name the last screen it has by its mark, a hash of its JSON text (`mark` in `src/changes.ts`). `ready` tells a returning agent what the server has in `holds`, by source, and a client sends the mark of its own last screen as `holds` in `subscribe`. If the server still knows that screen, `subscribed` says `"kept": true` and changes continue from it. Otherwise everything starts with a new first screen.
 - **One at a time.** The server sends a client the next screen only when the last has arrived, and then the newest. It knows from a WebSocket ping sent behind each screen. Agents do the same with `ping` and `pong`.
 - **Holding a place.** When an agent connection breaks without closing normally (1000 or no code), its sources stay listed for 60 seconds with `"away": true`. Input is refused meanwhile and never delivered later. When the same `instance` authenticates again it takes over the sources, and may repeat the `result` of requests from the old connection. Results for unknown requests are ignored.
 

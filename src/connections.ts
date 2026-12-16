@@ -12,9 +12,11 @@ export type Connection = {
   written: Map<string, string>;
   // An agent whose connection broke keeps its place for a moment, so that a short drop closes nothing for anyone.
   away?: ReturnType<typeof setTimeout>;
+  // The connection that took its place.
+  next?: Connection;
   subscription?: { deviceId: string; sourceId: string;
     // Whether the client understands changes, the last screen it was sent, how much is still on its way, and whether there is something newer.
-    changes?: boolean; shown?: string; sending: number; stale?: boolean };
+    changes?: boolean; shown?: string; before?: string; sending: number; stale?: boolean; room: number; step: number; at: number };
   // Clients that asked to follow their computers' names and online status, and what they were last told.
   watching?: boolean; devices?: string;
 };

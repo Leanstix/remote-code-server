@@ -100,3 +100,12 @@ test('ROUTER-SOURCES duplicate source IDs and unpublished output are rejected',a
   await assert.rejects(()=>f.handle(f.agent,{type:'key',requestId:'agent-input',key:'Enter'}));
  }finally{await f.close();}
 });
+
+test('ROUTER-RESUME a computer that comes back while the list is being made never disappears from it',async()=>{
+ const f=await fixture();try{
+  const listed=f.router.publish(),back=await f.connection('agent');f.router.resume(f.agent.item,back.item);await listed;await f.router.publish();
+  const lists=f.client.messages.filter(m=>m.type==='sources');assert.equal(lists.length,2);assert.deepEqual(lists.map(m=>m.sources.length),[1,1]);
+  assert.equal(f.client.messages.some(m=>m.type==='source.closed'),false);
+  await f.handle(f.client,{type:'key',requestId:'after',key:'Enter'});assert.equal(back.messages.at(-1).key,'Enter');
+ }finally{await f.close();}
+});

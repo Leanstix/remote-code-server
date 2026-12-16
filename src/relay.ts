@@ -1,7 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import type { FastifyInstance } from 'fastify';
 import websocket from '@fastify/websocket';
-import { apply } from './changes.js';
+import { apply, mark } from './changes.js';
 import { messageSchema } from './protocol.js';
 import { authenticate, authorized, send, type Connection } from './connections.js';
 import { userFor } from './auth.js';
@@ -95,7 +95,9 @@ export function registerRelay(app: FastifyInstance, db: Store) {
             await seen(connection);
             if (stopped || closing || socket.readyState !== 1) return;
             clearTimeout(timeout);
-            send(socket, { type: 'ready', protocolVersion: 1, heartbeat: true, inputInterval, features });
+            send(socket, { type: 'ready', protocolVersion: 1, heartbeat: true, inputInterval, features,
+              // What a computer that comes back had already sent, so it can go on from there.
+              ...(connection.written.size ? { holds: Object.fromEntries([...connection.written].map(([id, text]) => [id, mark(text)])) } : {}) });
             await sources.publish();
             return;
           }

@@ -31,3 +31,27 @@ export function apply(before: string | undefined, steps: Step[], longest = 1_100
   }
   return after;
 }
+
+// A short name for a text, for two sides to find out whether they have the same one.
+export function mark(text: string) {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let at = 0; at < text.length; at++) { const letter = text.charCodeAt(at); a = Math.imul(a ^ letter, 2654435761); b = Math.imul(b ^ letter, 1597334677); }
+  a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909); b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909);
+  return (b >>> 0).toString(16).padStart(8, '0') + (a >>> 0).toString(16).padStart(8, '0');
+}
+
+// The end of a long screen, which is what matters most. Sent first, it is there at once even on the worst connection,
+// and the rest follows as changes: `firstRoom` letters more at first, then as many as the connection carries in good time.
+export const firstRoom = 4000;
+export const nextStep = (step: number, took: number) => took < 1000 ? Math.min(step * 4, 500_000) : took > 3000 ? Math.max(firstRoom / 4, step / 2) : step;
+export function newest<T extends { text: string; messages?: { text: string; detail?: string }[]; sessions?: unknown[] }>(screen: T, room: number): T {
+  if (room >= 1_000_000) return screen;
+  const kept: { text: string; detail?: string }[] = []; let left = room;
+  for (const entry of [...screen.messages ?? []].reverse()) {
+    left -= entry.text.length + (entry.detail?.length ?? 0) + 40;
+    if (left < 0 && kept.length) break;
+    kept.unshift(left < 0 ? { ...entry, text: entry.text.slice(0, room), ...(entry.detail === undefined ? {} : { detail: '' }) } : entry);
+    if (left < 0) break;
+  }
+  return { ...screen, text: screen.text.slice(-room), ...(screen.messages ? { messages: kept } : {}), ...(screen.sessions ? { sessions: screen.sessions.slice(0, Math.ceil(room / 200)) } : {}) };
+}

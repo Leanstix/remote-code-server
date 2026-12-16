@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
-import { apply, changes } from '../src/changes.js';
+import { apply, changes, mark } from '../src/changes.js';
 import { relayFixture } from './support/relay.js';
 
 const chat = { id: 'chat', name: 'Claude Code · task', kind: 'chat', interactive: true, dictation: 100 };
@@ -27,18 +27,39 @@ async function shared() {
   const agent = await connect(), client = await f.peer('client', f.account.token);
   agent.send({ type: 'sources', sources: [chat] }); await client.next('sources', m => m.sources.length === 1);
   const open = (peer: typeof client, more = {}) => peer.send({ type: 'subscribe', deviceId: device.id, sourceId: 'chat', ...more });
-  return { f, device, connect, agent, client, open };
+  return { f, device, instance, connect, agent, client, open };
+}
+
+// Follows a conversation the way the apps do.
+function follow(peer: Awaited<ReturnType<typeof shared>>['client'], start?: string) {
+  let raw = start; const sizes: number[] = [];
+  peer.socket.on('message', data => { const text = String(data), m = JSON.parse(text); if (m.type === 'screen') raw = text; if (m.type === 'screen.changes') raw = apply(raw, m.steps); if (m.type.startsWith('screen')) sizes.push(text.length); });
+  const until = async (last: string, length: number) => { for (let i = 0; i < 300; i++) { const all = raw && JSON.parse(raw).messages; if (all?.length === length && all.at(-1).text.startsWith(last)) return; await setTimeout(10); } assert.fail(`${raw?.length} letters, without ${last}`); };
+  return { until, sizes, get raw() { return raw!; } };
 }
 
 test('WEAK an agent sends compressed screens and only what changed, and every client still sees all of it', async () => {
   const { f, agent, client, open } = await shared();
   try {
-    const modern = await f.peer('client', f.account.token); open(client); open(modern, { changes: true }); await client.next('screen'); const empty = await modern.next('screen');
+    const modern = await f.peer('client', f.account.token), seen = follow(modern); open(client); open(modern, { changes: true }); await client.next('screen');
     const first = JSON.stringify(talk(0, 100)); agent.socket.send(gzipSync(first)); await client.next('screen', m => m.messages?.length === 100);
-    const got = await modern.next('screen', m => m.messages?.length === 100).catch(async () => JSON.parse(apply(JSON.stringify(empty), (await modern.next('screen.changes')).steps))); assert.deepEqual(got, JSON.parse(first));
+    await seen.until('Message 99.', 100); assert.ok(Math.max(...seen.sizes.slice(0, 2)) < 6000, 'the newest comes first, in a small piece'); assert.equal(seen.raw, first); const before = seen.sizes.length;
     const second = JSON.stringify(talk(1, 101)); agent.send({ type: 'screen.changes', sourceId: 'chat', steps: changes(first, second) });
     assert.equal((await client.next('screen')).messages.at(-1).text.slice(0, 12), 'Message 100.');
-    const update = await modern.next('screen.changes'); assert.ok(JSON.stringify(update).length < 2000); assert.equal(apply(first, update.steps), second);
+    await seen.until('Message 100.', 100); assert.equal(seen.raw, second); assert.ok(seen.sizes.slice(before).every(size => size < 2000));
+  } finally { await f.close(); }
+});
+
+test('WEAK a phone and a computer that come back go on from what they had', async () => {
+  const { f, device, instance, agent, client, open } = await shared();
+  try {
+    const seen = follow(client); open(client, { changes: true }); const first = JSON.stringify(talk(0, 100)); agent.send(JSON.parse(first)); await seen.until('Message 99.', 100);
+    client.socket.terminate(); agent.socket.terminate(); await setTimeout(100);
+    const again = await f.peer(); again.send({ type: 'auth', role: 'agent', token: device.token, instance }); assert.deepEqual((await again.next('ready')).holds, { chat: mark(first) });
+    const second = JSON.stringify(talk(1, 101)); again.send({ type: 'sources', sources: [chat] }); again.send({ type: 'screen.changes', sourceId: 'chat', steps: changes(first, second) });
+    const phone = await f.peer('client', f.account.token), after = follow(phone, seen.raw); open(phone, { changes: true, holds: mark(first) }); assert.equal((await phone.next('subscribed')).kept, true);
+    await after.until('Message 100.', 100); assert.ok(after.sizes.every(size => size < 2000), String(after.sizes));
+    const other = await f.peer('client', f.account.token); open(other, { changes: true, holds: '0'.repeat(16) }); assert.equal((await other.next('subscribed')).kept, undefined); await other.next('screen');
   } finally { await f.close(); }
 });
 

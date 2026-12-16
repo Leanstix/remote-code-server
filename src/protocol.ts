@@ -64,7 +64,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   // The next screen of a source, told by what is different from the one sent before on the same connection.
   z.object({ type: z.literal('screen.changes'), sourceId: id, steps: z.array(z.union([z.string().max(1_100_000), z.tuple([position, position])])).max(20_000) }),
   frameSchema,
-  z.object({ type: z.literal('subscribe'), deviceId: id, sourceId: id, changes: z.boolean().optional() }),
+  z.object({ type: z.literal('subscribe'), deviceId: id, sourceId: id, changes: z.boolean().optional(), holds: z.string().regex(/^[0-9a-f]{16}$/).optional() }),
   z.object({ type: z.literal('watch') }),
   z.object({ type: z.literal('preview'), deviceId: id, sourceId: id }),
   z.object({ type: z.literal('respond'), requestId: id, deviceId: id, sourceId: id, waitingId: z.string().regex(/^\S{1,100}$/),
