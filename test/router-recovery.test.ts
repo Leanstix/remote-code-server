@@ -15,7 +15,7 @@ async function fixture() {
  const connections=new Set<Awaited<ReturnType<typeof authenticate>>>();
  async function connection(role:'agent'|'client'){
   const messages:any[]=[];const closes:any[]=[];
-  const socket={readyState:1,bufferedAmount:0,send:(raw:string)=>messages.push(JSON.parse(raw)),close:(...args:any[])=>{closes.push(args);socket.readyState=3;}};
+  const socket={readyState:1,bufferedAmount:0,ping:()=>{},send:(raw:string)=>messages.push(JSON.parse(raw)),close:(...args:any[])=>{closes.push(args);socket.readyState=3;}};
   const item=await authenticate(db,socket as unknown as WebSocket,role,role==='agent'?'device-token':'account-token');connections.add(item);
   return {item,socket,messages,closes};
  }
@@ -31,7 +31,7 @@ test('ROUTER-TIMEOUT reports unknown delivery once and ignores late acknowledgme
  t.mock.timers.enable({apis:['setTimeout']});const f=await fixture();
  try{
   await f.handle(f.client,{type:'key',requestId:'original',key:'Enter'});const routed=f.agent.messages.at(-1);
-  t.mock.timers.tick(30_000);
+  t.mock.timers.tick(60_000);
   const failures=f.client.messages.filter(m=>m.type==='result');assert.equal(failures.length,1);assert.equal(failures[0].requestId,'original');assert.equal(failures[0].ok,false);assert.match(failures[0].error,/unknown/);
   await f.handle(f.agent,{type:'result',requestId:routed.requestId,ok:true});assert.equal(f.client.messages.filter(m=>m.type==='result').length,1);
  }finally{await f.close();}
@@ -44,7 +44,7 @@ test('ROUTER-CAP pending requests are bounded and capacity recovers after timeou
   assert.equal(f.agent.messages.length,16);
   await assert.rejects(()=>f.handle(f.client,{type:'key',requestId:'overflow',key:'Enter'}));
   assert.equal(f.agent.messages.length,16);
-  t.mock.timers.tick(30_000);assert.equal(f.client.messages.filter(m=>m.type==='result').length,16);
+  t.mock.timers.tick(60_000);assert.equal(f.client.messages.filter(m=>m.type==='result').length,16);
   await f.handle(f.client,{type:'key',requestId:'recovered',key:'Enter'});assert.equal(f.agent.messages.length,17);
  }finally{await f.close();}
 });
@@ -98,5 +98,14 @@ test('ROUTER-SOURCES duplicate source IDs and unpublished output are rejected',a
   await assert.rejects(()=>f.handle(f.agent,{type:'sources',sources:[...f.agent.item.sources,...f.agent.item.sources]}));
   await assert.rejects(()=>f.handle(f.agent,{type:'screen',sourceId:'unknown',text:'Secret'}));
   await assert.rejects(()=>f.handle(f.agent,{type:'key',requestId:'agent-input',key:'Enter'}));
+ }finally{await f.close();}
+});
+
+test('ROUTER-RESUME a computer that comes back while the list is being made never disappears from it',async()=>{
+ const f=await fixture();try{
+  const listed=f.router.publish(),back=await f.connection('agent');f.router.resume(f.agent.item,back.item);await listed;await f.router.publish();
+  const lists=f.client.messages.filter(m=>m.type==='sources');assert.equal(lists.length,2);assert.deepEqual(lists.map(m=>m.sources.length),[1,1]);
+  assert.equal(f.client.messages.some(m=>m.type==='source.closed'),false);
+  await f.handle(f.client,{type:'key',requestId:'after',key:'Enter'});assert.equal(back.messages.at(-1).key,'Enter');
  }finally{await f.close();}
 });

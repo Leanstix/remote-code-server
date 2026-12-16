@@ -36,6 +36,8 @@ export const sourceSchema = z.object({
   settings: z.array(settingSchema).max(3).optional(),
   // Where else on the computer the conversation is open, such as VS Code. It is then watched, not replied to.
   openIn: openIn.optional(),
+  // Set where spoken messages can be turned into text: how much of what that needs is on the computer, from 0 to 100.
+  dictation: z.number().int().min(0).max(100).optional(),
 });
 export type Source = z.infer<typeof sourceSchema>;
 export const frameSchema = z.object({
@@ -52,14 +54,17 @@ export const screenSchema = z.object({ type: z.literal('screen'), sourceId: id, 
   messages: z.array(z.object({ who: z.enum(['you', 'assistant', 'step']), text: z.string().max(20_000), detail: z.string().max(8_000).optional() })).max(400).optional() });
 export type Screen = z.infer<typeof screenSchema>;
 
+const position = z.number().int().min(0).max(1_100_000);
 export const messageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('auth'), role: z.enum(['agent', 'client']), token: z.string().max(256),
     instance: id.optional() }),
   z.object({ type: z.literal('ping') }),
   z.object({ type: z.literal('sources'), sources: z.array(sourceSchema).max(32) }),
   screenSchema,
+  // The next screen of a source, told by what is different from the one sent before on the same connection.
+  z.object({ type: z.literal('screen.changes'), sourceId: id, steps: z.array(z.union([z.string().max(1_100_000), z.tuple([position, position])])).max(20_000) }),
   frameSchema,
-  z.object({ type: z.literal('subscribe'), deviceId: id, sourceId: id }),
+  z.object({ type: z.literal('subscribe'), deviceId: id, sourceId: id, changes: z.boolean().optional(), holds: z.string().regex(/^[0-9a-f]{16}$/).optional() }),
   z.object({ type: z.literal('watch') }),
   z.object({ type: z.literal('preview'), deviceId: id, sourceId: id }),
   z.object({ type: z.literal('respond'), requestId: id, deviceId: id, sourceId: id, waitingId: z.string().regex(/^\S{1,100}$/),
@@ -77,5 +82,9 @@ export const messageSchema = z.discriminatedUnion('type', [
     points: z.array(z.object({ x: coordinate, y: coordinate })).min(2).max(64),
     durationMs: z.number().int().min(100).max(3000).default(500) }),
   z.object({ type: z.literal('keepUnlocked'), requestId: id, on: z.boolean() }),
-  z.object({ type: z.literal('result'), requestId: id, ok: z.boolean(), error: z.string().max(200).optional(), openedSourceId: id.optional() }),
+  z.object({ type: z.literal('prepareDictation'), requestId: id }),
+  // A piece of a recording. It is passed on and never kept.
+  z.object({ type: z.literal('dictate'), requestId: id, dictationId: id, last: z.boolean(), part: z.number().int().min(0).max(10_000).optional(),
+    audio: z.string().max(200_000).regex(/^[A-Za-z0-9+/]*={0,2}$/), language: z.string().regex(/^[a-z]{2,3}$/).optional() }),
+  z.object({ type: z.literal('result'), requestId: id, ok: z.boolean(), text: z.string().max(8_000).optional(), error: z.string().max(200).optional(), openedSourceId: id.optional() }),
 ]);

@@ -100,7 +100,7 @@ Read the named test files in `test/` for exact payloads and assertions. The HTTP
 | AGENT-REVOKE / agent-relay | Relay closes with 1008 | No reconnect; source closes; signal handlers removed |
 | AGENT-CAPTURE / agent-relay | Capture throws after ready | Withdraw source, stop connection, release resources |
 | AGENT-CLEANUP / agent-relay | Source cleanup itself throws | Process handlers still removed; failure surfaces |
-| AGENT-RECONNECT / agent-relay | Relay restarts after completed or uncertain command | Reauthenticate after five seconds; republish source/media; never replay command |
+| AGENT-RECONNECT / agent-relay | Relay restarts after completed or uncertain command | Reauthenticate after one second, then at most every five; republish source/media; never replay command |
 | AGENT-HEARTBEAT, AGENT-DEADLINK / agent-heartbeat | Silent link, relay never ready, late input on an abandoned link, Ctrl+C on a dead link | Reconnect automatically; late input never delivered; prompt exit |
 | AGENT-BACKPRESSURE / agent-backpressure | Final terminal change occurs while the link is congested | Latest screen delivered once after recovery |
 | AGENT-HICCUP / agent-capture-recovery | Temporary capture failures, isolated or continuous | Sharing continues; source withdrawn after 30 consecutive failures |
@@ -148,7 +148,9 @@ Read the named test files in `test/` for exact payloads and assertions. The HTTP
 | WEB-TOUCH / relay-resilience | Actual Chromium touchscreen tap at phone viewport; explicit context click | One normalized left pointer per tap; right button only when requested |
 | WEB-DRAG / relay-resilience | Leave image during gesture; new frame arrives during drag | Cancel outside gesture; retained drag-start frame reference |
 | MOBILE-GESTURES / relay | Scroll and drag with newer frame available; invalid coordinate | Correct frame IDs; invalid input rejected by hook |
-| WEB/MOBILE-HEARTBEAT, DEADLINK, HANDSHAKE / heartbeat | Network change leaves a dead socket; relay never becomes ready | Stale output cleared; reconnect and resubscribe within about 30 seconds; no replay |
+| WEB/MOBILE-HEARTBEAT, DEADLINK, HANDSHAKE / heartbeat | Network change leaves a dead socket; relay never becomes ready | Window pictures cleared and text kept; reconnect and resubscribe within a minute; no replay |
+| WEB/MOBILE-WEAK / weak-network | Only what is new arrives; connection or computer gone for a while; changes to another screen | Same content as sent in full; everything stays readable and the draft kept; only what is new is asked for; nothing sent meanwhile |
+| DICTATION / web and Android dictation | Connection or computer gone while someone speaks, refused microphone, leaving the app, five minutes | Every piece counted once; text lands in the composer and is never sent by itself; microphone released |
 | TERMINAL-*, MOBILE-UNDELIVERED / terminal, undelivered | Refused or uncertain message, disconnect, switching sessions | Text returns to the composer, never resent or carried into another session |
 | API-FAILURE, API-REVOKE / web api-failures | Proxy pages, offline, timeout, failed removal | Readable reason; workstation stays listed when removal fails |
 | SHORTCUT-*, WINDOW-ZOOM / web shortcuts | Every quick action, custom modifiers, maximum zoom | Supported keys only; correct application position |

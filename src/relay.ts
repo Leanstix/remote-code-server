@@ -1,5 +1,7 @@
+import { gunzipSync } from 'node:zlib';
 import type { FastifyInstance } from 'fastify';
 import websocket from '@fastify/websocket';
+import { apply, mark } from './changes.js';
 import { messageSchema } from './protocol.js';
 import { authenticate, authorized, send, type Connection } from './connections.js';
 import { userFor } from './auth.js';
@@ -12,8 +14,14 @@ const maxSharesPerWorkstation = 16;
 const maxMessages = 400, maxUpdates = 100;
 const small = new Set(['input', 'key', 'respond', 'pointer', 'scroll', 'drag', 'result', 'ping']);
 const inputInterval = 50;
+const maxPayload = 1_100_000;
+// Weak networks fall silent for long moments and come back. Three quiet heartbeats in a row are a dead link,
+// and a computer keeps its place for this long after one.
+const maxQuiet = 3, graceful = 60_000;
+// Saves most of the traffic towards phones. Browsers and Android both understand it by themselves.
+const perMessageDeflate = { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true, concurrencyLimit: 4, zlibDeflateOptions: { level: 5 } };
 // Peers use these only when the server names them, so older clients and servers keep working together.
-const features = ['devices', 'preview', 'respond'];
+const features = ['devices', 'preview', 'respond', 'compressed', 'changes'];
 
 export function registerRelay(app: FastifyInstance, db: Store) {
   const connections = new Set<Connection>();
@@ -25,34 +33,39 @@ export function registerRelay(app: FastifyInstance, db: Store) {
     try { await db.query('UPDATE devices SET last_seen = $1 WHERE id = $2', [Date.now(), connection.deviceId!]); } catch { /* Only the last-seen time is lost. */ }
   }
   app.register(async scope => {
-    await scope.register(websocket, { options: { maxPayload: 1_100_000 } });
+    await scope.register(websocket, { options: { maxPayload, perMessageDeflate } });
     scope.get('/v1/connect', { websocket: true }, socket => {
       let connection: Connection | undefined;
-      let alive = true, stopped = false, heartbeatPending = false;
+      let quiet = 0, stopped = false, heartbeatPending = false;
       let windowStart = Date.now();
       let messages = 0, updates = 0, queued = 0, queuedBytes = 0;
       let processing = Promise.resolve();
       const stop = (code: number, reason: string) => { stopped = true; socket.close(code, reason); };
-      const timeout = setTimeout(() => stop(1013, 'Authentication timed out'), 5000);
+      const timeout = setTimeout(() => stop(1013, 'Authentication timed out'), 20_000);
       const heartbeat = setInterval(() => {
         if (heartbeatPending || stopped) return;
         heartbeatPending = true;
         void (async () => {
-          if (!alive || (connection && !await authorized(db, connection))) { stopped = true; socket.terminate(); return; }
+          if (quiet >= maxQuiet || (connection && !await authorized(db, connection))) { stopped = true; socket.terminate(); return; }
           if (stopped || socket.readyState !== 1) return;
-          alive = false;
+          quiet++;
           socket.ping();
         })().catch(() => { stopped = true; socket.terminate(); }).finally(() => { heartbeatPending = false; });
       }, 15_000);
-      socket.on('pong', () => { alive = true; });
-      socket.on('message', raw => {
+      socket.on('pong', mark => { quiet = 0; if (connection) void sources.arrived(connection, mark.toString()).catch(() => {}); });
+      socket.on('message', (raw, isBinary) => {
         if (stopped || closing) return;
-        const size = Buffer.byteLength(raw.toString());
+        // Over a slow link the answer to a ping waits behind what is being sent, which shows just as well that someone is there.
+        quiet = 0;
+        let size = 0, content = '';
         let message: ReturnType<typeof messageSchema.parse>;
         try {
           if (Date.now() - windowStart > 10_000) { messages = updates = 0; windowStart = Date.now(); }
           if (++messages > maxMessages) throw new Error('Too many messages');
-          message = messageSchema.parse(JSON.parse(raw.toString()));
+          // Binary messages are the same JSON, compressed.
+          content = (isBinary ? gunzipSync(raw as Buffer, { maxOutputLength: maxPayload }) : raw).toString();
+          size = Buffer.byteLength(content);
+          message = messageSchema.parse(JSON.parse(content));
           if (!small.has(message.type) && ++updates > maxUpdates) throw new Error('Too many updates');
         } catch { stop(1008, 'Invalid message or authorization'); return; }
         // Database operations can wait. Bound the retained messages and media while preserving wire order.
@@ -64,11 +77,16 @@ export function registerRelay(app: FastifyInstance, db: Store) {
             if (message.type !== 'auth') throw new Error('Authenticate first');
             const authenticated = await authenticate(db, socket, message.role, message.token, message.instance);
             if (stopped || closing || socket.readyState !== 1) return;
+            await seen(authenticated);
+            if (stopped || closing || socket.readyState !== 1) return;
+            // From here to `ready` nothing waits, so nobody reaches a computer that does not know yet that it is connected.
             connection = authenticated;
             if (connection.role === 'agent') {
               const shares = [...connections].filter(item => item.deviceId === connection?.deviceId && item.socket.readyState === 1);
-              for (const previous of shares) {
-                if (previous.instance === connection.instance) previous.socket.close(1008, 'Workstation reconnected');
+              for (const previous of [...connections]) {
+                if (previous.deviceId !== connection.deviceId || previous.instance !== connection.instance) continue;
+                if (connection.instance) sources.resume(previous, connection);
+                previous.socket.close(1008, 'Workstation reconnected');
               }
               if (shares.filter(item => item.instance !== connection?.instance).length >= maxSharesPerWorkstation) {
                 connection = undefined;
@@ -77,17 +95,29 @@ export function registerRelay(app: FastifyInstance, db: Store) {
               }
             }
             connections.add(connection);
-            await seen(connection);
-            if (stopped || closing || socket.readyState !== 1) return;
             clearTimeout(timeout);
-            send(socket, { type: 'ready', protocolVersion: 1, heartbeat: true, inputInterval, features });
+            send(socket, { type: 'ready', protocolVersion: 1, heartbeat: true, inputInterval, features,
+              // What a computer that comes back had already sent, so it can go on from there.
+              ...(connection.written.size ? { holds: Object.fromEntries([...connection.written].map(([id, text]) => [id, mark(text)])) } : {}) });
             await sources.publish();
             return;
           }
           if (!await authorized(db, connection)) throw new Error('Access revoked');
           if (stopped || closing || socket.readyState !== 1) return;
           if (message.type === 'ping') send(socket, { type: 'pong' });
-          else await sources.handle(connection, message);
+          else if (message.type === 'screen.changes') {
+            if (connection.role !== 'agent') throw new Error('Only computers show something');
+            const before = connection.written.get(message.sourceId);
+            // A fresh connection starts with whole screens again, so this is never a reason to turn a computer away for good.
+            try { content = apply(before, message.steps, maxPayload); } catch { stop(1013, 'Send the whole screen first'); return; }
+            const screen = messageSchema.parse(JSON.parse(content));
+            if (screen.type !== 'screen' || screen.sourceId !== message.sourceId) throw new Error('Not a screen');
+            connection.written.set(screen.sourceId, content);
+            await sources.handle(connection, screen);
+          } else {
+            await sources.handle(connection, message);
+            if (message.type === 'screen') connection.written.set(message.sourceId, content);
+          }
         }).catch(error => {
           const storage = error instanceof StorageError;
           if (storage) console.error('Relay storage failure:', error);
@@ -95,12 +125,17 @@ export function registerRelay(app: FastifyInstance, db: Store) {
         }).finally(() => { queued--; queuedBytes -= size; });
       });
       socket.on('error', () => socket.terminate());
-      socket.on('close', () => {
+      socket.on('close', code => {
         stopped = true;
         clearTimeout(timeout);
         clearInterval(heartbeat);
         if (connection) {
-          connections.delete(connection);
+          const left = connection;
+          // Those who stop sharing say so when they close. Everyone else may be on a bad network and gets time to return.
+          if (!closing && connections.has(left) && left.role === 'agent' && left.instance && left.sources.length && ![1000, 1005, 1008].includes(code)) {
+            left.away = setTimeout(() => { left.away = undefined; connections.delete(left); void sources.forget(left).catch(error => console.error('Relay publication failed:', error)); }, graceful);
+            left.away.unref();
+          } else connections.delete(connection);
           if (!closing) {
             void seen(connection);
             void sources.forget(connection).catch(error => console.error('Relay publication failed:', error));

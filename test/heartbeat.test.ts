@@ -20,7 +20,7 @@ test('HEARTBEAT support is advertised after authentication', async () => {
   try {
     const peer = await f.peer();
     peer.send({ type: 'auth', role: 'client', token: f.account.token });
-    assert.deepEqual(await peer.next('ready'), { type: 'ready', protocolVersion: 1, heartbeat: true, inputInterval: 50, features: ['devices', 'preview', 'respond'] });
+    assert.deepEqual(await peer.next('ready'), { type: 'ready', protocolVersion: 1, heartbeat: true, inputInterval: 50, features: ['devices', 'preview', 'respond', 'compressed', 'changes'] });
   } finally { await f.close(); }
 });
 
