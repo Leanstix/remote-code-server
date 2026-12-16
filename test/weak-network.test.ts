@@ -63,6 +63,17 @@ test('WEAK a phone and a computer that come back go on from what they had', asyn
   } finally { await f.close(); }
 });
 
+test('WEAK nothing is sent before the answer to a request, however busy the conversation is', async () => {
+  const { f, agent, open } = await shared();
+  try {
+    for (let round = 0; round < 30; round++) {
+      const phone = await f.peer('client', f.account.token), seen: string[] = []; phone.socket.on('message', data => seen.push(JSON.parse(String(data)).type));
+      open(phone, { changes: true }); for (const part of [0, 1, 2]) { agent.send({ type: 'screen', sourceId: 'chat', text: `Line ${round}.${part}` }); if (round % 3) await setTimeout(round % 3); }
+      await phone.next('screen'); phone.socket.terminate(); assert.equal(seen.filter(type => type !== 'sources')[0], 'subscribed');
+    }
+  } finally { await f.close(); }
+});
+
 test('WEAK changes to something that was never sent ask for a new connection, and cannot smuggle anything else in', async () => {
   const { f, agent, connect } = await shared();
   try {

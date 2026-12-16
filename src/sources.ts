@@ -65,7 +65,8 @@ export function createSources(connections: Set<Connection>, db: Store) {
   // Shows a client the newest there is. On a slow link the next one waits until the last has arrived, instead of queueing behind it.
   function show(client: Connection, agent: Connection) {
     const subscription = client.subscription;
-    if (!subscription) return;
+    // Clients pass over everything before the answer to their request, so it comes first.
+    if (!subscription || subscription.opening) return;
     const frame = agent.frames.get(subscription.sourceId);
     if (subscription.sending >= (frame ? 2 : 1) || client.socket.bufferedAmount >= 256_000) { subscription.stale = true; return; }
     const screen = agent.screens.get(subscription.sourceId) ?? { type: 'screen' as const, sourceId: subscription.sourceId, text: '' };
@@ -210,8 +211,9 @@ export function createSources(connections: Set<Connection>, db: Store) {
       return;
     }
     if (message.type === 'subscribe') {
-      connection.subscription = { deviceId: message.deviceId, sourceId: message.sourceId, changes: message.changes, sending: 0, room: firstRoom, step: firstRoom, at: 0 };
+      const subscription: Connection['subscription'] = connection.subscription = { deviceId: message.deviceId, sourceId: message.sourceId, changes: message.changes, opening: true, sending: 0, room: firstRoom, step: firstRoom, at: 0 };
       const agent = await agentFor(connection);
+      if (connection.subscription !== subscription) return;
       if (!agent) {
         // Sources can close while a selection is in transit. Foreign and missing
         // sources get the same answer, so nothing about other accounts is revealed.
@@ -220,9 +222,10 @@ export function createSources(connections: Set<Connection>, db: Store) {
         return;
       }
       const held = message.changes && message.holds ? recall(connection, message, message.holds) : undefined;
-      if (held !== undefined) { connection.subscription.shown = held; connection.subscription.room = Infinity; }
+      if (held !== undefined) { subscription.shown = held; subscription.room = Infinity; }
       // Whoever sees the same as before is told so, as nothing else would come.
       send(connection.socket, { type: 'subscribed', deviceId: message.deviceId, sourceId: message.sourceId, ...(held === undefined ? {} : { kept: true }) });
+      subscription.opening = false;
       show(connection, agent);
       return;
     }
