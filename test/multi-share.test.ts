@@ -56,6 +56,8 @@ test('MULTI-SHARE stopping one session leaves the watched session live', () => u
   await client.next('sources', m => m.sources.length === 2);
   client.send({ type: 'subscribe', deviceId: device.id, sourceId: 'two' });
   await client.next('subscribed');
+  // The first list may have held one session only, while the second was still on its way.
+  client.messages.length = 0;
   first.socket.close();
   assert.deepEqual((await client.next('sources', m => m.sources.length === 1)).sources[0].id, 'two');
   second.send({ type: 'screen', sourceId: 'two', text: 'still here' });
