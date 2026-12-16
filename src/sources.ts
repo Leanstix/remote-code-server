@@ -22,7 +22,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
     && item.sources.some(source => source.id === target?.sourceId));
   const agentFor = (client: Connection) => agentOf(client, client.subscription);
 
-  function forward(client: Connection, agent: Connection, sourceId: string, requestId: string, message: object) {
+  function forward(client: Connection, agent: Connection, sourceId: string, requestId: string, message: object, patience = 30_000) {
     if (closing) return;
     if ([...pending.values()].filter(request => request.client === client).length >= 16) throw new Error();
     const id = randomUUID();
@@ -30,7 +30,7 @@ export function createSources(connections: Set<Connection>, db: Store) {
       pending.delete(id);
       send(client.socket, { type: 'result', requestId, ok: false,
         error: 'Delivery is unknown. Check the shared source before sending again.' });
-    }, 30_000);
+    }, patience);
     pending.set(id, { agent, client, requestId, sourceId, timer });
     send(agent.socket, { ...message, requestId: id, sourceId });
   }
@@ -171,6 +171,17 @@ export function createSources(connections: Set<Connection>, db: Store) {
       if (text.length > 8_000) { refuse('That answer is too long.'); return; }
       // Every agent already accepts these commands as ordinary messages.
       forward(connection, agent, message.sourceId, message.requestId, { type: 'input', text, enter: true });
+      return;
+    }
+    if (message.type === 'prepareDictation' || message.type === 'dictate') {
+      const agent = await agentFor(connection), source = agent?.sources.find(source => source.id === connection.subscription?.sourceId);
+      if (source && !source.interactive) throw new Error();
+      if (!agent || source?.dictation === undefined) {
+        send(connection.socket, { type: 'result', requestId: message.requestId, ok: false, error: 'This conversation does not take dictation now.' });
+        return;
+      }
+      // A slow computer needs a while for the last piece, and nothing is delivered that could be sent twice.
+      forward(connection, agent, source.id, message.requestId, message, 120_000);
       return;
     }
     if (message.type === 'input' || message.type === 'key' || message.type === 'pointer' || message.type === 'scroll' || message.type === 'drag'

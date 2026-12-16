@@ -36,6 +36,8 @@ export const sourceSchema = z.object({
   settings: z.array(settingSchema).max(3).optional(),
   // Where else on the computer the conversation is open, such as VS Code. It is then watched, not replied to.
   openIn: openIn.optional(),
+  // Set where spoken messages can be turned into text: how much of what that needs is on the computer, from 0 to 100.
+  dictation: z.number().int().min(0).max(100).optional(),
 });
 export type Source = z.infer<typeof sourceSchema>;
 export const frameSchema = z.object({
@@ -77,5 +79,9 @@ export const messageSchema = z.discriminatedUnion('type', [
     points: z.array(z.object({ x: coordinate, y: coordinate })).min(2).max(64),
     durationMs: z.number().int().min(100).max(3000).default(500) }),
   z.object({ type: z.literal('keepUnlocked'), requestId: id, on: z.boolean() }),
-  z.object({ type: z.literal('result'), requestId: id, ok: z.boolean(), error: z.string().max(200).optional(), openedSourceId: id.optional() }),
+  z.object({ type: z.literal('prepareDictation'), requestId: id }),
+  // A piece of a recording. It is passed on and never kept.
+  z.object({ type: z.literal('dictate'), requestId: id, dictationId: id, last: z.boolean(),
+    audio: z.string().max(200_000).regex(/^[A-Za-z0-9+/]*={0,2}$/), language: z.string().regex(/^[a-z]{2,3}$/).optional() }),
+  z.object({ type: z.literal('result'), requestId: id, ok: z.boolean(), text: z.string().max(8_000).optional(), error: z.string().max(200).optional(), openedSourceId: id.optional() }),
 ]);
