@@ -73,3 +73,11 @@ A chat source whose assistant can be adjusted reports up to three `settings`: `{
 Its `screen` may carry `messages` next to `text`: the same conversation split into `{ who: "you" | "assistant" | "step", text, detail? }`, at most 400 entries. A step is something the assistant did, with its output or change in `detail`. Clients that do not know `messages` show `text`.
 
 With the `respond` feature, a client settles a waiting item without subscribing: `{ "type": "respond", "requestId", "deviceId", "sourceId", "waitingId", "reply" }`. The reply is `"approve"` or `"decline"` for an approval, or an object with a list of answers for each question ID. It needs an interactive source of the client's account and is acknowledged with `result` like other input. An item that was already settled returns `ok: false`.
+
+## Dictation
+
+A chat source whose computer can turn speech into text carries `dictation`: how much of what that needs is on the computer, from 0 to 100. Below 100, a client sends `{ "type": "prepareDictation", "requestId" }` to start the download, about 160 MB once per computer. The agent acknowledges with `result` once the download runs, and `dictation` in the source list shows how far it is.
+
+At 100, a client records and sends the pieces in order as `{ "type": "dictate", "requestId", "dictationId", "audio", "last", "language"? }`. `dictationId` is the same for one recording, `audio` is base64 of mono 16 kHz G.711 µ-law with at most 200,000 characters, and `language` is the two-letter code of the language spoken. Without it the computer recognises the language. Every piece is acknowledged with `result`. The one for the last piece carries `text`, empty when nothing was said, and may take up to two minutes. The text is never sent to the assistant: the client puts it in its message box. A recording lasts at most five minutes.
+
+Both follow the subscription and interactive-access rules of input. The relay passes audio on and keeps none of it. Clients that see no `dictation` must not send these messages, because older servers close the connection on them and leave the field out.
